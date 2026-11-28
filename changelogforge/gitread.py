@@ -1,0 +1,91 @@
+"""Reading a commit range out of a local git repository."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+from .commits import Commit, parse_commit
+
+FIELD_SEP = "\x1f"
+RECORD_SEP = "\x00"
+LOG_FORMAT = FIELD_SEP.join(["%H", "%h", "%P", "%s", "%an", "%aI", "%b"])
+
+
+class GitError(Exception):
+    """Raised when git itself cannot answer the request."""
+
+
+def _git(repo: Path, args: list[str], timeout: float = 60.0) -> str:
+    try:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=str(repo),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except FileNotFoundError as exc:  # pragma: no cover - environment dependent
+        raise GitError("git executable not found on PATH") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise GitError(f"git {args[0]} timed out after {timeout:g}s") from exc
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()
+        raise GitError(detail or f"git {args[0]} failed with exit code {result.returncode}")
+    return result.stdout
+
+
+def rev_parse(repo: Path, ref: str) -> str:
+    """Resolve ``ref`` to a full commit SHA, or raise ``GitError``."""
+    repo = Path(repo)
+    if not repo.is_dir():
+        raise GitError(f"repository path does not exist: {repo}")
+    try:
+        return _git(repo, ["rev-parse", "--verify", f"{ref}^{{commit}}"]).strip()
+    except GitError as exc:
+        raise GitError(f"cannot resolve git ref '{ref}': {exc}") from exc
+
+
+def read_history(
+    repo: Path,
+    from_ref: str,
+    to_ref: str,
+    *,
+    include_merges: bool = False,
+) -> list[Commit]:
+    """Return commits in ``from_ref..to_ref``, oldest first.
+
+    Merge commits are skipped unless ``include_merges`` is set.
+    """
+    rev_parse(repo, from_ref)
+    rev_parse(repo, to_ref)
+    raw = _git(
+        Path(repo),
+        ["log", "-z", f"--format={LOG_FORMAT}", "--no-color", f"{from_ref}..{to_ref}"],
+    )
+    commits: list[Commit] = []
+    for record in raw.split(RECORD_SEP):
+        record = record.strip("\n")
+        if not record:
+            continue
+        fields = record.split(FIELD_SEP)
+        if len(fields) != 7:
+            raise GitError("unexpected git log output; is git older than 2.6?")
+        sha, short_sha, parents, subject, author, date, body = fields
+        is_merge = len([p for p in parents.split() if p]) > 1
+        if is_merge and not include_merges:
+            continue
+        commits.append(
+            parse_commit(
+                sha=sha,
+                short_sha=short_sha,
+                subject=subject,
+                body=body.strip(),
+                author=author,
+                date=date,
+                is_merge=is_merge,
+            )
+        )
+    commits.reverse()
+    return commits
