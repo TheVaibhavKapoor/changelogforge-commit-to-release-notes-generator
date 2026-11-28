@@ -12,7 +12,9 @@ def run(argv):
 
 
 def test_version_flag_exits_zero(capsys):
-    assert run(["--version"]) == 0
+    with pytest.raises(SystemExit) as error:
+        run(["--version"])
+    assert error.value.code == 0
     assert "changelogforge" in capsys.readouterr().out
 
 
