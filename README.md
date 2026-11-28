@@ -140,9 +140,10 @@ Errors go to stderr; stdout stays empty so the output can be piped.
 ## Development
 
 ```bash
-python -m pip install -e .
+python -m pip install -e ".[dev]"
 python -m pytest
 ```
 
-Tests create temporary git repositories and run the real CLI, so they need git
-on PATH. CI runs the suite on Python 3.10, 3.12 and 3.13.
+The `dev` extra installs pytest; the package itself has no runtime
+dependencies. Tests create temporary git repositories and run the real CLI, so
+they need git on PATH. CI runs the suite on Python 3.10, 3.12 and 3.13.

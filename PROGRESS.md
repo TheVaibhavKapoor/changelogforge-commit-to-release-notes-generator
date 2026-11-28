@@ -6,7 +6,8 @@ Handoff log for the changelogforge builder shifts.
 
 - 2026-11-28: Phase 1 of `docs/PLAN.md` implemented on branch
   `feat/offline-changelog-cli` (PR open, not merged).
-  - Test-first suite: 42 tests in `tests/` (parsing, real git repos, render, CLI).
+  - Test-first suite: 46 tests in `tests/` (parsing, real git repos, render,
+    CLI, packaging metadata).
   - `changelogforge generate --from --to` with `--repo`, `--output`, `--json`,
     `--repo-url`, `--include-merges`; exit codes 0/1/2.
   - CI workflow `.github/workflows/ci.yml` (Python 3.10/3.12/3.13).
