@@ -1,0 +1,14 @@
+# Changelog
+
+## [Unreleased]
+
+### Added
+
+- `changelogforge generate --from REF --to REF` reads a local git range and
+  writes release notes as markdown or JSON, offline.
+- Conventional Commit parsing: type, scope, `!` and `BREAKING CHANGE:` footers,
+  trailing `(#PR)` markers.
+- Grouped sections with breaking changes listed once at the top.
+- `--repo`, `--output`, `--json`, `--repo-url` and `--include-merges` options;
+  exit codes 0/1/2 and errors on stderr.
+- GitHub Actions workflow running pytest on Python 3.10, 3.12 and 3.13.
