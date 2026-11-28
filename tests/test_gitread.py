@@ -1,0 +1,70 @@
+import pytest
+
+from changelogforge.gitread import GitError, read_history, rev_parse
+from tests.conftest import commit, run_git
+
+
+def test_reads_commits_between_two_tags(release_repo):
+    commits = read_history(release_repo, "v1.0.0", "v1.1.0")
+    subjects = [c.subject for c in commits]
+    assert subjects == [
+        "feat(api): add health endpoint",
+        "fix: stop crash on empty input",
+        "random housekeeping",
+        "feat!: drop node 18 support",
+    ]
+    assert commits[-1].breaking is True
+
+
+def test_parsed_fields_are_populated(release_repo):
+    commits = read_history(release_repo, "v1.0.0", "v1.1.0")
+    first = commits[0]
+    assert len(first.sha) >= 7
+    assert first.short_sha
+    assert first.author == "Test Author"
+    assert first.type == "feat"
+    assert first.scope == "api"
+
+
+def test_from_commit_itself_is_excluded(release_repo):
+    commits = read_history(release_repo, "v1.0.0", "v1.1.0")
+    assert all("initial scaffold" not in c.subject for c in commits)
+
+
+def test_empty_range_returns_empty_list(release_repo):
+    assert read_history(release_repo, "v1.1.0", "v1.1.0") == []
+
+
+def test_head_can_be_used_as_to_ref(release_repo):
+    commit(release_repo, "docs: explain flags")
+    commits = read_history(release_repo, "v1.1.0", "HEAD")
+    assert [c.type for c in commits] == ["docs"]
+
+
+def test_merge_commits_are_skipped_by_default(repo):
+    commit(repo, "feat: base")
+    run_git(repo, "tag", "v0.1.0")
+    run_git(repo, "checkout", "-q", "-b", "topic")
+    commit(repo, "feat: topic work", "topic.txt")
+    run_git(repo, "checkout", "-q", "main")
+    commit(repo, "fix: main work", "main.txt")
+    run_git(repo, "merge", "--no-ff", "-m", "Merge branch 'topic'", "topic")
+    assert all(not c.is_merge for c in read_history(repo, "v0.1.0", "HEAD"))
+    with_merges = read_history(repo, "v0.1.0", "HEAD", include_merges=True)
+    assert any(c.is_merge for c in with_merges)
+
+
+def test_unknown_tag_raises_git_error(release_repo):
+    with pytest.raises(GitError) as error:
+        read_history(release_repo, "v9.9.9", "v1.1.0")
+    assert "v9.9.9" in str(error.value)
+
+
+def test_directory_that_is_not_a_git_repo_raises_git_error(tmp_path):
+    with pytest.raises(GitError):
+        read_history(tmp_path, "v1.0.0", "v2.0.0")
+
+
+def test_rev_parse_resolves_tag_to_commit_sha(release_repo):
+    sha = rev_parse(release_repo, "v1.0.0")
+    assert sha == run_git(release_repo, "rev-parse", "v1.0.0^{commit}").strip()
