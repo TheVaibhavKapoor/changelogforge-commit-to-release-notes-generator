@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -10,6 +11,14 @@ from .commits import Commit, parse_commit
 FIELD_SEP = "\x1f"
 RECORD_SEP = "\x00"
 LOG_FORMAT = FIELD_SEP.join(["%H", "%h", "%P", "%s", "%an", "%aI", "%b"])
+
+# C0 controls other than tab and newline only ever arrive inside a commit
+# message; they cannot be rendered and would collide with our separators.
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f]")
+
+
+def _clean(text: str) -> str:
+    return _CONTROL.sub("", text)
 
 
 class GitError(Exception):
@@ -69,10 +78,12 @@ def read_history(
         record = record.strip("\n")
         if not record:
             continue
-        fields = record.split(FIELD_SEP)
+        fields = record.split(FIELD_SEP, 6)
         if len(fields) != 7:
-            raise GitError("unexpected git log output; is git older than 2.6?")
+            raise GitError("unexpected git log output; the repository may need 'git gc' or git is broken")
         sha, short_sha, parents, subject, author, date, body = fields
+        subject = _clean(subject).strip()
+        body = _clean(body).strip()
         is_merge = len([p for p in parents.split() if p]) > 1
         if is_merge and not include_merges:
             continue

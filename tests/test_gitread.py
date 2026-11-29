@@ -68,3 +68,15 @@ def test_directory_that_is_not_a_git_repo_raises_git_error(tmp_path):
 def test_rev_parse_resolves_tag_to_commit_sha(release_repo):
     sha = rev_parse(release_repo, "v1.0.0")
     assert sha == run_git(release_repo, "rev-parse", "v1.0.0^{commit}").strip()
+
+
+def test_control_separator_in_a_message_does_not_break_the_reader(repo):
+    commit(repo, "feat: base")
+    run_git(repo, "tag", "v0.1.0")
+    run_git(repo, "commit", "--allow-empty", "-m", "fix: guard \x1f edge", "-m", "body \x1f line")
+    commits = read_history(repo, "v0.1.0", "HEAD")
+    assert len(commits) == 1
+    assert "\x1f" not in commits[0].subject
+    assert "\x1f" not in commits[0].body
+    assert commits[0].type == "fix"
+    assert "guard" in commits[0].subject
