@@ -32,9 +32,14 @@ Handoff log for the changelogforge builder shifts.
     order, ignored `chore` dropped, `check` listing two commits with exit 1,
     bad config exit 2.
 
+- 2026-11-29: reviewer note fixed — a commit message containing `\x1f`/NUL
+  used to abort with a message blaming old git. `gitread` now splits the body
+  with `maxsplit` and strips control characters from subject/body; regression
+  test from a real commit (`tests/test_gitread.py`). 68 tests pass locally.
+
 ## In progress
 
-- Nothing mid-way. PR #1 carries Phase 1 + the CI fix + Phase 2 and is green.
+- Nothing mid-way. PR #1 carries Phase 1 + the CI fix + Phase 2 + this fix.
 
 ## Next
 
@@ -58,5 +63,8 @@ Handoff log for the changelogforge builder shifts.
 
 ## Needs you
 
+- Decide the licence: `pyproject.toml` has no `license` field and the repo has
+  no `LICENSE` file (reviewer's non-blocking note). Changing the licence is
+  the owner's call, not the builder's.
 - Review and merge PR #1 on `feat/offline-changelog-cli` (merging is the daily
   reviewer's job; the builder never merges).
