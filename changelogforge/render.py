@@ -38,28 +38,44 @@ def _entry(commit: Commit) -> dict[str, Any]:
     }
 
 
-def group_commits(commits: Iterable[Commit]) -> list[tuple[str, list[Commit]]]:
+def group_commits(
+    commits: Iterable[Commit],
+    *,
+    sections: tuple[tuple[str, str], ...] = TYPE_SECTIONS,
+    ignore: frozenset[str] | set[str] = frozenset(),
+    other_title: str = OTHER_TITLE,
+) -> list[tuple[str, list[Commit]]]:
     """Group commits into titled sections, dropping empty ones.
 
     Breaking commits appear only under "Breaking Changes" so a release
-    reader cannot miss them and each change is listed once.
+    reader cannot miss them and each change is listed once; a breaking
+    commit of an ignored type is therefore still shown.
     """
     buckets: dict[str, list[Commit]] = {BREAKING_TITLE: []}
-    for _, title in TYPE_SECTIONS:
+    for _, title in sections:
         buckets[title] = []
-    buckets[OTHER_TITLE] = []
+    buckets[other_title] = []
 
-    titles = {name: title for name, title in TYPE_SECTIONS}
+    titles = {name: title for name, title in sections}
     for commit in commits:
         if commit.breaking:
             buckets[BREAKING_TITLE].append(commit)
+        elif commit.type in ignore:
+            continue
         elif commit.type in titles:
             buckets[titles[commit.type]].append(commit)
         else:
-            buckets[OTHER_TITLE].append(commit)
+            buckets[other_title].append(commit)
 
-    ordered = [BREAKING_TITLE, *(title for _, title in TYPE_SECTIONS), OTHER_TITLE]
-    return [(title, buckets[title]) for title in ordered if buckets[title]]
+    ordered = [BREAKING_TITLE, *(title for _, title in sections), other_title]
+    seen: set[str] = set()
+    result = []
+    for title in ordered:
+        if title in seen or not buckets[title]:
+            continue
+        seen.add(title)
+        result.append((title, buckets[title]))
+    return result
 
 
 def _markdown_entry(commit: Commit, repo_url: str | None) -> str:
@@ -82,6 +98,9 @@ def render_markdown(
     from_ref: str,
     to_ref: str,
     repo_url: str | None = None,
+    sections: tuple[tuple[str, str], ...] = TYPE_SECTIONS,
+    ignore: frozenset[str] | set[str] = frozenset(),
+    other_title: str = OTHER_TITLE,
 ) -> str:
     commits = list(commits)
     lines = [f"# Release notes: {to_ref}", ""]
@@ -89,7 +108,12 @@ def render_markdown(
         lines.append(f"No changes between `{from_ref}` and `{to_ref}`.")
         return "\n".join(lines) + "\n"
 
-    for title, entries in group_commits(commits):
+    grouped = group_commits(commits, sections=sections, ignore=ignore, other_title=other_title)
+    if not grouped:
+        lines.append(f"No user-facing changes between `{from_ref}` and `{to_ref}`.")
+        return "\n".join(lines) + "\n"
+
+    for title, entries in grouped:
         lines.extend([f"## {title}", ""])
         lines.extend(_markdown_entry(commit, repo_url) for commit in entries)
         lines.append("")
@@ -101,6 +125,9 @@ def render_json(
     *,
     from_ref: str,
     to_ref: str,
+    sections: tuple[tuple[str, str], ...] = TYPE_SECTIONS,
+    ignore: frozenset[str] | set[str] = frozenset(),
+    other_title: str = OTHER_TITLE,
 ) -> dict[str, Any]:
     commits = list(commits)
     return {
@@ -109,6 +136,8 @@ def render_json(
         "commit_count": len(commits),
         "sections": [
             {"title": title, "entries": [_entry(commit) for commit in entries]}
-            for title, entries in group_commits(commits)
+            for title, entries in group_commits(
+                commits, sections=sections, ignore=ignore, other_title=other_title
+            )
         ],
     }
