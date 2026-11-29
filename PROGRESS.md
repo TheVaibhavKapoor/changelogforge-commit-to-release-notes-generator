@@ -5,37 +5,58 @@ Handoff log for the changelogforge builder shifts.
 ## Done
 
 - 2026-11-28: Phase 1 of `docs/PLAN.md` implemented on branch
-  `feat/offline-changelog-cli` (PR open, not merged).
-  - Test-first suite: 46 tests in `tests/` (parsing, real git repos, render,
-    CLI, packaging metadata).
+  `feat/offline-changelog-cli` (PR #1, open, never merged by the builder).
+  - Test-first suite in `tests/` (parsing, real git repos, render, CLI,
+    packaging metadata).
   - `changelogforge generate --from --to` with `--repo`, `--output`, `--json`,
     `--repo-url`, `--include-merges`; exit codes 0/1/2.
   - CI workflow `.github/workflows/ci.yml` (Python 3.10/3.12/3.13).
-  - README rewritten from real command output; `docs/PLAN.md` and CHANGELOG added.
-  - Proof: `python -m pytest` -> 42 passed; manual run on a temporary repo with
-    tags v1.0.0..v1.1.0 produced grouped notes, JSON parsed, unknown tag exited 2,
-    unwritable `--output` exited 1, not-a-repo exited 2.
+  - README rewritten from real command output; `docs/PLAN.md`, CHANGELOG added.
+- 2026-11-29: CI 3.10 leg fixed on the same branch. `tomllib` is 3.11+, so the
+  `dev` extra now pulls `tomli` on <3.11, `tests/test_packaging.py` imports
+  whichever exists, and a guard test keeps the backport declared.
+  Proof: run 46231759625 green on all three legs.
+- 2026-11-29: Phase 2 implemented on the same branch, tests first.
+  - `changelogforge/config.py`: `.changelogforge.toml` (or `--config PATH`)
+    with `[sections]` order/titles, `ignore`, `other_title`, `repo_url`.
+    Unknown keys, wrong value types and invalid TOML exit 2 naming the file;
+    a missing implicit file means defaults.
+  - Renderer takes sections/ignore/other title as parameters; a breaking
+    change of an ignored type is still listed under Breaking Changes.
+  - `changelogforge check --from --to`: lists commits with no conventional
+    type or a type missing from the configured sections, exit 1; clean -> 0.
+  - `--repo-url` still wins over the config value.
+  - Proof: fresh venv `pip install -e ".[dev]"` + `python -m pytest` ->
+    67 passed. CI run 46232119402 green on 3.10, 3.12, 3.13 at c7499a2.
+    Manual runs on temporary tagged repos: custom "Fixes"/"New Features"
+    order, ignored `chore` dropped, `check` listing two commits with exit 1,
+    bad config exit 2.
 
 ## In progress
 
-- Nothing mid-way; the branch is complete and waiting for review.
+- Nothing mid-way. PR #1 carries Phase 1 + the CI fix + Phase 2 and is green.
 
 ## Next
 
-- Phase 2: `.changelogforge.toml` (section titles/order, ignored types,
-  `repo_url`) and `changelogforge check --from --to` that exits 1 on
-  non-conventional subjects. Test first; bad input cases included.
-- Then Phase 3: `--changelog CHANGELOG.md` insertion that refuses duplicates.
+- Phase 3 from `docs/PLAN.md`: `--changelog CHANGELOG.md` insertion that
+  refuses duplicates, plus previous-tag discovery (`--from` optional when the
+  last tag is unambiguous). Test first, including merge-only and empty ranges.
+- Only start Phase 3 after the reviewer merges or asks for changes on PR #1
+  (finish open PRs before new work).
 
 ## Decisions
 
-- Python 3.10+, standard library only: a CI step with no dependency chain.
-- Breaking commits appear only under "Breaking Changes" (listed once).
+- Python 3.10+, standard library only at runtime: no dependency chain. The
+  `dev` extra carries pytest and the 3.10 `tomli` backport.
+- Breaking commits appear only under "Breaking Changes" (listed once), even
+  when their type is ignored.
 - `--from` excluded, `--to` included, matching `git log A..B`.
 - Merge commits skipped by default; `--include-merges` keeps them.
+- `check` treats the configured `[sections]` types plus `ignore` as known, so a
+  narrow section list really does gate the types you care about.
 - No AI/LLM pass and no paid API anywhere in the tool.
 
 ## Needs you
 
-- Review and merge the pull request from `feat/offline-changelog-cli`
-  (merging is the daily reviewer's job; the builder never merges).
+- Review and merge PR #1 on `feat/offline-changelog-cli` (merging is the daily
+  reviewer's job; the builder never merges).
