@@ -10,7 +10,20 @@ from .commits import Commit, parse_commit
 
 FIELD_SEP = "\x1f"
 RECORD_SEP = "\x00"
-LOG_FORMAT = FIELD_SEP.join(["%H", "%h", "%P", "%s", "%an", "%aI", "%b"])
+
+# One (name, git placeholder) pair per field of a log record, in the order they
+# are emitted. The format string and the parser both derive from this list, so
+# the two cannot drift apart.
+LOG_FIELDS = (
+    ("sha", "%H"),
+    ("short_sha", "%h"),
+    ("parents", "%P"),
+    ("subject", "%s"),
+    ("author", "%an"),
+    ("date", "%aI"),
+    ("body", "%b"),
+)
+LOG_FORMAT = FIELD_SEP.join(placeholder for _name, placeholder in LOG_FIELDS)
 
 # C0 controls other than tab and newline only ever arrive inside a commit
 # message; they cannot be rendered and would collide with our separators.
@@ -78,23 +91,24 @@ def read_history(
         record = record.strip("\n")
         if not record:
             continue
-        fields = record.split(FIELD_SEP, 6)
-        if len(fields) != 7:
+        fields = record.split(FIELD_SEP, len(LOG_FIELDS) - 1)
+        if len(fields) != len(LOG_FIELDS):
             raise GitError("unexpected git log output; the repository may need 'git gc' or git is broken")
-        sha, short_sha, parents, subject, author, date, body = fields
-        subject = _clean(subject).strip()
-        body = _clean(body).strip()
+        record_fields = dict(zip((name for name, _ in LOG_FIELDS), fields))
+        subject = _clean(record_fields["subject"]).strip()
+        body = _clean(record_fields["body"]).strip()
+        parents = record_fields["parents"]
         is_merge = len([p for p in parents.split() if p]) > 1
         if is_merge and not include_merges:
             continue
         commits.append(
             parse_commit(
-                sha=sha,
-                short_sha=short_sha,
+                sha=record_fields["sha"],
+                short_sha=record_fields["short_sha"],
                 subject=subject,
                 body=body.strip(),
-                author=author,
-                date=date,
+                author=record_fields["author"],
+                date=record_fields["date"],
                 is_merge=is_merge,
             )
         )
