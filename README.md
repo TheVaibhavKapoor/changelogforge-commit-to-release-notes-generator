@@ -183,6 +183,9 @@ Errors go to stderr; stdout stays empty so the output can be piped.
   "No changes" unless `--include-merges` is passed.
 - It does not edit an existing `CHANGELOG.md` yet, and does not discover the
   previous tag for you: pass both refs.
+- Control characters (`\x00`–`\x1f`) other than tab and newline are stripped
+  from a commit subject and body before rendering, so a message that contains
+  one cannot break the reader or the markdown output.
 
 `docs/PLAN.md` lists what comes next.
 

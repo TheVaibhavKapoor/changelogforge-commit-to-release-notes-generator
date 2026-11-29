@@ -1,6 +1,6 @@
 import pytest
 
-from changelogforge.gitread import GitError, read_history, rev_parse
+from changelogforge.gitread import _clean, GitError, read_history, rev_parse
 from tests.conftest import commit, run_git
 
 
@@ -80,3 +80,9 @@ def test_control_separator_in_a_message_does_not_break_the_reader(repo):
     assert "\x1f" not in commits[0].body
     assert commits[0].type == "fix"
     assert "guard" in commits[0].subject
+
+
+def test_clean_strips_controls_but_keeps_layout_characters():
+    raw = "fix: tab\there\x1f and \x00nul\r\nnext line"
+    assert _clean(raw) == "fix: tab\there and nul\nnext line"
+    assert _clean("plain text") == "plain text"

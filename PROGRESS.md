@@ -68,3 +68,6 @@ Handoff log for the changelogforge builder shifts.
   the owner's call, not the builder's.
 - Review and merge PR #1 on `feat/offline-changelog-cli` (merging is the daily
   reviewer's job; the builder never merges).
+
+- 2026-11-29: `_clean` covered directly (tab/newline kept, other C0 stripped)
+  and the README states the normalisation under Limits.
