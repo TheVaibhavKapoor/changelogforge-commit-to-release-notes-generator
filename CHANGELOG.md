@@ -12,3 +12,7 @@
 - `--repo`, `--output`, `--json`, `--repo-url` and `--include-merges` options;
   exit codes 0/1/2 and errors on stderr.
 - GitHub Actions workflow running pytest on Python 3.10, 3.12 and 3.13.
+- `.changelogforge.toml` (or `--config FILE`) sets section titles and order,
+  `ignore`d commit types, `other_title` and `repo_url`; `--repo-url` wins.
+- `changelogforge check --from --to` lists commits that are not a Conventional
+  Commit of a configured type and exits 1; a clean range exits 0.

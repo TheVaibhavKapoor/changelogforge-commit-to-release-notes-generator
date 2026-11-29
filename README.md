@@ -62,10 +62,59 @@ The output above is a real run of the command on a test repository.
 | `--to REF` | end ref, included in the notes (required) |
 | `-o`, `--output FILE` | write to a file instead of stdout; nothing is printed on success |
 | `--json` | emit JSON instead of markdown |
-| `--repo-url URL` | base URL used to link commit SHAs, e.g. `https://github.com/acme/app` |
+| `--repo-url URL` | base URL used to link commit SHAs, e.g. `https://github.com/acme/app`; overrides the config file |
 | `--include-merges` | include merge commits (skipped by default) |
+| `--config FILE` | use this config file instead of `.changelogforge.toml` in the repository root |
 
 `REF` is anything git resolves, so `v1.0.0`, `HEAD`, `main~3` or a SHA all work.
+
+### Settings: `.changelogforge.toml`
+
+Put a `.changelogforge.toml` in the repository root (or pass `--config FILE`)
+to rename and reorder sections, drop commit types, and set the commit link
+base:
+
+```toml
+repo_url = "https://github.com/acme/app"
+ignore = ["chore"]
+other_title = "Everything Else"   # optional, defaults to "Other Changes"
+
+[sections]
+feat = "New Features"
+fix = "Fixes"
+```
+
+- Section order is the order of the keys in `[sections]`; a type left out of
+  the file falls into `other_title` (and `check` flags it).
+- `ignore` types are omitted from the notes, except a breaking change, which
+  is always listed under Breaking Changes.
+- Unknown keys, a section title that is not a non-empty string, and `ignore`
+  that is not a list of strings are rejected with exit code 2 and the file
+  name on stderr. A repository without the file simply uses the defaults.
+- A config file needs Python 3.11+ for `tomllib`, or the `tomli` package on
+  3.10 (the `dev` extra installs it).
+
+### Checking commit messages in CI
+
+```bash
+changelogforge check --from v1.0.0 --to HEAD
+```
+
+Lists commits that are not a Conventional Commit of a configured type and
+exits 1, so a workflow can fail before release notes are written. It takes
+`--repo`, `--from`, `--to`, `--config` and `--include-merges` like `generate`.
+
+```text
+$ changelogforge check --from v1.0.0 --to HEAD
+d159224  explain flags  [unknown type 'docs']
+ac77758  wip stuff  [no conventional type]
+changelogforge: 2 of 4 commits in v1.0.0..HEAD need a known type
+```
+
+That is a real run: with `[sections]` listing only `feat` and `fix` and
+`ignore = ["chore"]`, the `docs` commit has no section and the `wip` commit
+has no type. A clean range prints nothing and exits 0.
+
 
 ### JSON
 
@@ -114,14 +163,15 @@ Changes, Features (`feat`), Bug Fixes (`fix`), Performance (`perf`),
 Documentation (`docs`), Refactoring (`refactor`), Tests (`test`), Build
 (`build`), CI (`ci`), Chores (`chore`), Reverts (`revert`), Other Changes
 (anything else). A breaking commit is listed once, under Breaking Changes.
+`.changelogforge.toml` replaces this list.
 
 ### Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| 0 | release notes written |
-| 1 | output file could not be written |
-| 2 | bad arguments, unknown ref, or not a git repository |
+| 0 | release notes written, or `check` found nothing to report |
+| 1 | output file could not be written, or `check` found commits without a known type |
+| 2 | bad arguments, bad config, unknown ref, or not a git repository |
 
 Errors go to stderr; stdout stays empty so the output can be piped.
 
@@ -131,7 +181,6 @@ Errors go to stderr; stdout stays empty so the output can be piped.
   Changes". There is no guessing and no AI rewriting.
 - Merge commits are skipped by default, so a merge-only history yields
   "No changes" unless `--include-merges` is passed.
-- Section names and order are fixed in this version.
 - It does not edit an existing `CHANGELOG.md` yet, and does not discover the
   previous tag for you: pass both refs.
 

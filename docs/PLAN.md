@@ -20,7 +20,10 @@ In scope now:
 - Grouping into fixed sections and rendering markdown (optionally with commit
   links) or JSON.
 - Merge commits skipped by default, `--include-merges` to keep them.
-- Documented exit codes: 0 ok, 1 write failure, 2 bad arguments or bad ref.
+- `.changelogforge.toml` (or `--config`) for section titles/order, ignored
+  types and `repo_url`; `changelogforge check` lists commits with no known type.
+- Documented exit codes: 0 ok, 1 write failure or check problems, 2 bad
+  arguments, bad config or bad ref.
 
 Out of scope for now:
 
@@ -40,7 +43,9 @@ Out of scope for now:
   git's own message.
 - `changelogforge/render.py`: section ordering and markdown/JSON rendering.
   Breaking commits appear once, under Breaking Changes.
-- `changelogforge/cli.py`: argparse entry point (`changelogforge generate`),
+- `changelogforge/config.py`: reads `.changelogforge.toml` with `tomllib`
+  (optional `tomli` on 3.10), validates keys and types, raises `ConfigError`.
+- `changelogforge/cli.py`: argparse entry point (`generate`, `check`),
   `--version`, help text with examples, exit codes.
 - Data model: no database. The input is git history; the output is text.
 - Tests: pytest against real temporary git repositories (subprocess git), so
@@ -54,8 +59,8 @@ Out of scope for now:
   the tool cannot infer types without guessing or an AI call, which is
   explicitly out of scope.
 - `\x1f`/NUL separators assume git >= 2.6; older git raises a clear error.
-- Section names and order are hardcoded in this phase; Phase 2 makes them
-  configurable.
+- A config file needs `tomllib` (3.11+) or `tomli` on 3.10; there is no runtime
+  dependency, so on 3.10 without tomli the tool exits 2 with that message.
 - The `--from` ref is excluded and `--to` included, matching `git log A..B`.
 
 ## Phase 1: Offline CLI over a tag range
@@ -77,10 +82,10 @@ notes for a real repo; `--json` parses; unknown tag exits 2; `pytest` passes.
 
 Goal: teams can rename/reorder sections and lint commit messages in CI.
 
-- [ ] `.changelogforge.toml` with `sections`, `ignore` types, `repo_url`.
-- [ ] `changelogforge check --from --to` exits 1 listing non-conventional subjects.
-- [ ] Tests first for config precedence, unknown types and the check exit code.
-- [ ] README updated from the same runs.
+- [x] `.changelogforge.toml` with `sections`, `ignore` types, `repo_url`.
+- [x] `changelogforge check --from --to` exits 1 listing non-conventional subjects.
+- [x] Tests first for config precedence, unknown types and the check exit code.
+- [x] README updated from the same runs.
 
 Acceptance: a repo with a config file renders custom section titles, and
 `check` fails CI on a commit like "wip".
