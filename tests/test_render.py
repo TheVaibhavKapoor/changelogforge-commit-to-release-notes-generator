@@ -1,5 +1,5 @@
 from changelogforge.commits import parse_commit
-from changelogforge.render import render_json, render_markdown
+from changelogforge.render import render_json, render_markdown, render_release_body
 
 
 def make(subject, body="", sha="a" * 40, short_sha="aaaaaaa"):
@@ -106,3 +106,8 @@ def test_footer_text_becomes_breaking_change_detail():
     )
     entry = payload["sections"][0]["entries"][0]
     assert entry["breaking_note"] == "callers must pass a path"
+
+
+def test_release_body_can_nest_its_sections_one_level_deeper():
+    body = render_release_body([make("feat: add flag")], heading_level=3)
+    assert body.startswith("### Features\n")

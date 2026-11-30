@@ -1,0 +1,73 @@
+"""Inserting a rendered release into an existing CHANGELOG.md."""
+
+from __future__ import annotations
+
+import re
+
+DEFAULT_TITLE = "# Changelog"
+
+_HEADING = re.compile(r"^##\s+\[?([^\]]+?)\]?(?:\s+-\s+.*)?\s*$")
+
+
+class ChangelogError(Exception):
+    """Raised when a release cannot be inserted into the changelog."""
+
+
+def normalize_version(text: str) -> str:
+    """Compare versions without caring about brackets or a leading ``v``."""
+    return text.strip().strip("[]").lstrip("vV").strip()
+
+
+def _insert_index(lines: list[str]) -> int:
+    """Index of the newest existing release heading, or just below the title."""
+    for index, line in enumerate(lines):
+        if line.startswith("## "):
+            return index
+    for index, line in enumerate(lines):
+        if line.startswith("# "):
+            below = index + 1
+            while below < len(lines) and not lines[below].strip():
+                below += 1
+            return below
+    return 0
+
+
+def insert_release(existing: str, *, version: str, date: str, body: str) -> str:
+    """Return ``existing`` with a new release section above the older releases.
+
+    Raises ``ChangelogError`` when the version already has a section, so a
+    release is never listed twice.
+    """
+    newline = "\r\n" if "\r\n" in existing else "\n"
+    lines = existing.replace("\r\n", "\n").splitlines()
+
+    wanted = normalize_version(version).lower()
+    for number, line in enumerate(lines, start=1):
+        heading = _HEADING.match(line)
+        if heading and normalize_version(heading.group(1)).lower() == wanted:
+            raise ChangelogError(
+                f"version {heading.group(1)} already has a section at line {number}; "
+                "remove it first to regenerate it"
+            )
+
+    section = [f"## [{version}] - {date}", ""]
+    if body.strip():
+        section.extend(body.replace("\r\n", "\n").strip("\n").split("\n"))
+        section.append("")
+
+    index = _insert_index(lines)
+    head = lines[:index]
+    while head and not head[-1].strip():
+        head.pop()
+    result = [*head, "", *section, *lines[index:]]
+    while result and not result[0].strip():
+        result.pop(0)
+    while result and not result[-1].strip():
+        result.pop()
+    if not result:
+        result = [DEFAULT_TITLE, ""]
+    elif not existing.strip():
+        result = [DEFAULT_TITLE, "", *result]
+
+    text = "\n".join(result) + "\n"
+    return text if newline == "\n" else text.replace("\n", "\r\n")

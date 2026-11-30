@@ -16,6 +16,11 @@
   `ignore`d commit types, `other_title` and `repo_url`; `--repo-url` wins.
 - `changelogforge check --from --to` lists commits that are not a Conventional
   Commit of a configured type and exits 1; a clean range exits 0.
+- `generate --changelog CHANGELOG.md` inserts the release above the older ones,
+  refuses a version that is already listed, and supports `--release-version`,
+  `--date` and `--dry-run`.
+- `--from` is optional: the newest tag before `--to` is used, and an ambiguous
+  or missing tag exits 2 with the tag names instead of guessing.
 
 ### Fixed
 

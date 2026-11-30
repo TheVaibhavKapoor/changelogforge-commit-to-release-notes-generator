@@ -1,6 +1,6 @@
 import pytest
 
-from changelogforge.gitread import _clean, GitError, read_history, rev_parse
+from changelogforge.gitread import _clean, GitError, previous_tag, read_history, rev_parse
 from tests.conftest import commit, run_git
 
 
@@ -86,3 +86,32 @@ def test_clean_strips_controls_but_keeps_layout_characters():
     raw = "fix: tab\there\x1f and \x00nul\r\nnext line"
     assert _clean(raw) == "fix: tab\there and nul\nnext line"
     assert _clean("plain text") == "plain text"
+
+
+def test_previous_tag_skips_the_tag_on_the_tip(release_repo):
+    assert previous_tag(release_repo, "v1.1.0") == "v1.0.0"
+    assert previous_tag(release_repo, "HEAD") == "v1.0.0"
+
+
+def test_previous_tag_without_any_tag_points_at_from(repo):
+    commit(repo, "feat: only commit")
+    with pytest.raises(GitError) as error:
+        previous_tag(repo, "HEAD")
+    assert "--from" in str(error.value)
+
+
+def test_previous_tag_of_the_only_tag_points_at_from(repo):
+    commit(repo, "feat: only commit")
+    run_git(repo, "tag", "v1.0.0")
+    with pytest.raises(GitError) as error:
+        previous_tag(repo, "HEAD")
+    assert "--from" in str(error.value)
+
+
+def test_two_tags_on_one_commit_are_ambiguous(release_repo):
+    run_git(release_repo, "tag", "v1.0", "v1.0.0")
+    with pytest.raises(GitError) as error:
+        previous_tag(release_repo, "HEAD")
+    message = str(error.value)
+    assert "v1.0" in message and "v1.0.0" in message
+    assert "--from" in message
