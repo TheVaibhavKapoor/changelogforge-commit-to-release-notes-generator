@@ -22,14 +22,19 @@ In scope now:
 - Merge commits skipped by default, `--include-merges` to keep them.
 - `.changelogforge.toml` (or `--config`) for section titles/order, ignored
   types and `repo_url`; `changelogforge check` lists commits with no known type.
+- Inserting a release into an existing `CHANGELOG.md` (`--changelog`), refusing
+  versions already listed, with `--dry-run`.
+- Picking the start ref from the newest tag before `--to` when `--from` is
+  omitted, and reporting an ambiguous or missing tag instead of guessing.
 - Documented exit codes: 0 ok, 1 write failure or check problems, 2 bad
   arguments, bad config or bad ref.
 
 Out of scope for now:
 
 - Any AI/LLM rewriting of commit messages and any paid API.
-- Automatic tag discovery, GitHub API lookups, publishing to PyPI.
-- Editing an existing `CHANGELOG.md` (Phase 3).
+- GitHub API lookups, compare-view links, publishing to PyPI.
+- Rewriting or reordering existing changelog sections; keeping an
+  `[Unreleased]` section in sync.
 
 ## Architecture
 
@@ -40,9 +45,12 @@ Out of scope for now:
 - `changelogforge/gitread.py`: the only module that shells out. Runs
   `git rev-parse --verify` to validate refs, then `git log -z` with a
   `\x1f`-separated format, with a 60s timeout, and raises `GitError` carrying
-  git's own message.
+  git's own message. `previous_tag` uses `git describe --tags --abbrev=0` and
+  `git tag --points-at`.
 - `changelogforge/render.py`: section ordering and markdown/JSON rendering.
   Breaking commits appear once, under Breaking Changes.
+- `changelogforge/changelog.py`: pure text function `insert_release` that puts
+  a new section above the older releases and refuses a duplicate version.
 - `changelogforge/config.py`: reads `.changelogforge.toml` with `tomllib`
   (optional `tomli` on 3.10), validates keys and types, raises `ConfigError`.
 - `changelogforge/cli.py`: argparse entry point (`generate`, `check`),
@@ -62,6 +70,9 @@ Out of scope for now:
 - A config file needs `tomllib` (3.11+) or `tomli` on 3.10; there is no runtime
   dependency, so on 3.10 without tomli the tool exits 2 with that message.
 - The `--from` ref is excluded and `--to` included, matching `git log A..B`.
+- Two tags on one commit make the previous release ambiguous; the run stops
+  with both names rather than picking one, because a wrong range silently
+  produces wrong notes.
 
 ## Phase 1: Offline CLI over a tag range
 
@@ -94,8 +105,10 @@ Acceptance: a repo with a config file renders custom section titles, and
 
 Goal: prepend a release to an existing `CHANGELOG.md` without duplicates.
 
-- [ ] `--changelog CHANGELOG.md` inserts `## [v1.1.0] - YYYY-MM-DD` above older releases.
-- [ ] Refuse to write when the version heading already exists (idempotent reruns).
-- [ ] Tests first for insertion position and duplicate refusal.
+- [x] `--changelog CHANGELOG.md` inserts `## [v1.1.0] - YYYY-MM-DD` above older releases.
+- [x] Refuse to write when the version heading already exists (idempotent reruns).
+- [x] `--release-version`, `--date` and `--dry-run` pin the heading and make the write inspectable.
+- [x] `--from` is optional: the newest tag before `--to` is used, and an ambiguous or missing tag is reported instead of guessed.
+- [x] Tests first for insertion position, duplicate refusal, dry run and tag discovery.
 
 Acceptance: running twice on the same range leaves the file byte-identical.

@@ -56,6 +56,56 @@ def rev_parse(repo: Path, ref: str) -> str:
         raise GitError(f"cannot resolve git ref '{ref}': {exc}") from exc
 
 
+def _describe(repo: Path, ref: str) -> str | None:
+    """Return the newest tag reachable from ``ref``, or None when there is none."""
+    try:
+        return _git(repo, ["describe", "--tags", "--abbrev=0", ref]).strip() or None
+    except GitError as exc:
+        if "No names found" in str(exc) or "cannot describe" in str(exc):
+            return None
+        if "unknown revision" in str(exc) or "ambiguous argument" in str(exc):
+            return None
+        if "Not a valid object name" in str(exc):
+            return None
+        raise
+
+
+def previous_tag(repo: Path, to_ref: str) -> str:
+    """Return the newest tag before ``to_ref``, so ``tag..to_ref`` is the next release.
+
+    Raises ``GitError`` when there is no such tag, or when more than one tag
+    points at it, so the caller can ask for an explicit ``--from``.
+    """
+    repo = Path(repo)
+    tip = rev_parse(repo, to_ref)
+    tag = _describe(repo, to_ref)
+    if tag is None:
+        raise GitError(f"no tag is reachable from '{to_ref}'; pass --from explicitly")
+
+    if rev_parse(repo, tag) == tip:
+        try:
+            tag = _describe(repo, f"{to_ref}^")
+        except GitError as exc:
+            raise GitError(f"cannot look for the previous tag before '{to_ref}': {exc}") from exc
+        if tag is None:
+            raise GitError(
+                f"'{to_ref}' is the only tag reachable from it; pass --from explicitly"
+            )
+
+    candidates = _tags_at(repo, tag)
+    if len(candidates) > 1:
+        listed = ", ".join(candidates)
+        raise GitError(
+            f"more than one tag points at the previous release ({listed}); pass --from explicitly"
+        )
+    return tag
+
+
+def _tags_at(repo: Path, tag: str) -> list[str]:
+    sha = rev_parse(repo, tag)
+    return [name for name in _git(repo, ["tag", "--points-at", sha]).split() if name]
+
+
 def read_history(
     repo: Path,
     from_ref: str,

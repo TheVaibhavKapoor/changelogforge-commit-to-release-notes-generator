@@ -242,3 +242,217 @@ def test_check_with_a_bad_ref_exits_two(repo, capsys):
     code = run(["check", "--repo", str(repo), "--from", "v9.9.9", "--to", "HEAD"])
     assert code == 2
     assert "v9.9.9" in capsys.readouterr().err
+
+
+def changelog_file(tmp_path):
+    path = tmp_path / "CHANGELOG.md"
+    path.write_text(
+        "# Changelog\n\n## [v1.0.0] - 2026-01-02\n\n### Features\n\n- first release\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def generate_into_changelog(repo, changelog, *extra):
+    return run(
+        [
+            "generate",
+            "--repo",
+            str(repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "v1.1.0",
+            "--changelog",
+            str(changelog),
+            *extra,
+        ]
+    )
+
+
+def test_changelog_flag_inserts_the_release_above_older_ones(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    code = generate_into_changelog(release_repo, target, "--date", "2026-02-03")
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert "## [v1.1.0] - 2026-02-03" in text
+    assert text.index("## [v1.1.0]") < text.index("## [v1.0.0]")
+    assert "add health endpoint" in text
+    assert "- first release" in text
+    assert capsys.readouterr().out == ""
+
+
+def test_changelog_version_can_be_named_explicitly(release_repo, tmp_path):
+    target = changelog_file(tmp_path)
+    code = generate_into_changelog(
+        release_repo, target, "--date", "2026-02-03", "--release-version", "v1.1.0-rc1"
+    )
+    assert code == 0
+    assert "## [v1.1.0-rc1] - 2026-02-03" in target.read_text(encoding="utf-8")
+
+
+def test_changelog_refuses_a_version_that_is_already_listed(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    before = target.read_bytes()
+    code = generate_into_changelog(
+        release_repo, target, "--date", "2026-02-03", "--release-version", "v1.0.0"
+    )
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "v1.0.0" in captured.err
+    assert str(target) in captured.err
+    assert target.read_bytes() == before
+
+
+def test_changelog_dry_run_prints_the_section_and_writes_nothing(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    before = target.read_bytes()
+    code = generate_into_changelog(
+        release_repo, target, "--date", "2026-02-03", "--dry-run"
+    )
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "## [v1.1.0] - 2026-02-03" in captured.out
+    assert "dry run" in captured.err
+    assert target.read_bytes() == before
+
+
+def test_changelog_and_output_are_mutually_exclusive(release_repo, tmp_path):
+    target = changelog_file(tmp_path)
+    with pytest.raises(SystemExit) as error:
+        generate_into_changelog(release_repo, target, "--output", str(tmp_path / "notes.md"))
+    assert error.value.code == 2
+
+
+def test_changelog_rejects_json_output(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    before = target.read_bytes()
+    code = generate_into_changelog(release_repo, target, "--json")
+    assert code == 2
+    assert "--json" in capsys.readouterr().err
+    assert target.read_bytes() == before
+
+
+def test_changelog_rejects_an_impossible_date(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    code = generate_into_changelog(release_repo, target, "--date", "2026-13-45")
+    assert code == 2
+    assert "2026-13-45" in capsys.readouterr().err
+
+
+def test_release_only_flags_need_changelog(release_repo, capsys):
+    code = run(
+        ["generate", "--repo", str(release_repo), "--from", "v1.0.0", "--to", "v1.1.0", "--dry-run"]
+    )
+    assert code == 2
+    assert "--changelog" in capsys.readouterr().err
+
+
+def test_changelog_file_that_does_not_exist_exits_two(release_repo, tmp_path, capsys):
+    missing = tmp_path / "CHANGELOG.md"
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "v1.1.0",
+            "--changelog",
+            str(missing),
+        ]
+    )
+    assert code == 2
+    assert str(missing) in capsys.readouterr().err
+    assert not missing.exists()
+
+
+def test_changelog_with_no_user_facing_changes_leaves_the_file_alone(repo, tmp_path, capsys):
+    target = tmp_path / "CHANGELOG.md"
+    target.write_text("# Changelog\n\n## [v1.0.0] - 2026-01-02\n", encoding="utf-8")
+    before = target.read_bytes()
+    (repo / ".changelogforge.toml").write_text('ignore = ["chore"]\n', encoding="utf-8")
+    commit(repo, "feat: base")
+    run_git(repo, "tag", "v1.0.1")
+    commit(repo, "chore: tidy")
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(repo),
+            "--from",
+            "v1.0.1",
+            "--to",
+            "HEAD",
+            "--changelog",
+            str(target),
+            "--date",
+            "2026-02-03",
+            "--release-version",
+            "v1.0.2",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "no user-facing changes" in captured.err
+    assert target.read_bytes() == before
+
+
+def test_from_defaults_to_the_previous_tag(release_repo, capsys):
+    code = run(
+        ["generate", "--repo", str(release_repo), "--to", "v1.1.0", "--json"]
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert payload["from"] == "v1.0.0"
+    assert payload["commit_count"] == 4
+
+
+def test_missing_from_without_a_previous_tag_exits_two(repo, capsys):
+    commit(repo, "feat: only commit")
+    code = run(["generate", "--repo", str(repo), "--to", "HEAD"])
+    assert code == 2
+    assert "--from" in capsys.readouterr().err
+
+
+def test_ambiguous_previous_tag_exits_two_with_the_candidates(release_repo, capsys):
+    run_git(release_repo, "tag", "v1.0", "v1.0.0")
+    code = run(["generate", "--repo", str(release_repo), "--to", "HEAD"])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "v1.0" in captured.err and "--from" in captured.err
+
+
+def test_changelog_needs_a_version_when_to_is_a_sha(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    sha = run_git(release_repo, "rev-parse", "HEAD").strip()
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            sha,
+            "--changelog",
+            str(target),
+        ]
+    )
+    assert code == 2
+    assert "--release-version" in capsys.readouterr().err
+
+
+def test_check_also_defaults_the_start_ref_to_the_previous_tag(release_repo):
+    code = run(["check", "--repo", str(release_repo), "--to", "v1.1.0"])
+    assert code == 1
+
+
+def test_changelog_sections_are_nested_under_the_release_heading(release_repo, tmp_path):
+    target = changelog_file(tmp_path)
+    generate_into_changelog(release_repo, target, "--date", "2026-02-03")
+    text = target.read_text(encoding="utf-8")
+    release = text[text.index("## [v1.1.0]") : text.index("## [v1.0.0]")]
+    assert "\n### Features\n" in release
+    assert "\n## Features\n" not in release

@@ -58,15 +58,22 @@ The output above is a real run of the command on a test repository.
 | Flag | Meaning |
 | --- | --- |
 | `--repo PATH` | repository to read (default: `.`) |
-| `--from REF` | start ref, excluded from the notes (required) |
+| `--from REF` | start ref, excluded from the notes (default: the newest tag before `--to`) |
 | `--to REF` | end ref, included in the notes (required) |
 | `-o`, `--output FILE` | write to a file instead of stdout; nothing is printed on success |
 | `--json` | emit JSON instead of markdown |
 | `--repo-url URL` | base URL used to link commit SHAs, e.g. `https://github.com/acme/app`; overrides the config file |
 | `--include-merges` | include merge commits (skipped by default) |
 | `--config FILE` | use this config file instead of `.changelogforge.toml` in the repository root |
+| `--changelog FILE` | insert the release into this existing `CHANGELOG.md`; cannot be combined with `--output` or `--json` |
+| `--release-version VERSION` | heading version for `--changelog` (default: the `--to` ref) |
+| `--date YYYY-MM-DD` | release date for the `--changelog` heading (default: today, UTC) |
+| `--dry-run` | with `--changelog`: print the result and write nothing |
 
 `REF` is anything git resolves, so `v1.0.0`, `HEAD`, `main~3` or a SHA all work.
+When `--from` is left out it is the newest tag before `--to`. If no tag is
+reachable, or more than one tag points at that release, the run stops with
+exit code 2 and names the tags, so pass `--from` yourself.
 
 ### Settings: `.changelogforge.toml`
 
@@ -165,12 +172,62 @@ Documentation (`docs`), Refactoring (`refactor`), Tests (`test`), Build
 (anything else). A breaking commit is listed once, under Breaking Changes.
 `.changelogforge.toml` replaces this list.
 
+### Appending to an existing `CHANGELOG.md`
+
+```bash
+$ changelogforge generate --to v1.1.0 --changelog CHANGELOG.md --date 2026-02-03
+```
+
+That is a real run on a scratch repository. `CHANGELOG.md` went from one
+release to this:
+
+```markdown
+# Changelog
+
+All notable changes.
+
+## [v1.1.0] - 2026-02-03
+
+### Features
+
+- **api**: add health endpoint (abd58cf)
+
+### Bug Fixes
+
+- keep empty repos working (#14) (f6de6bb)
+
+### Performance
+
+- cache tag lookups (5a0c44d)
+
+## [v1.0.0] - 2026-01-05
+
+### Features
+
+- first release
+```
+
+- The new release goes above the older ones, below the document title; the
+  sections are nested one level deeper (`###`) so the file keeps one outline.
+- `--date` pins the heading date instead of using today, and
+  `--release-version` pins the heading itself (needed when `--to` is a SHA or
+  `HEAD`; the ref name is used otherwise).
+- A version that already has a heading is refused before anything is written:
+  `changelogforge: version v1.1.0 already has a section at line 5; remove it
+  first to regenerate it` and exit code 1. Brackets and a leading `v` are
+  ignored when matching, so `## v1.1.0` and `## [1.1.0]` both count.
+- `--dry-run` writes nothing and prints the whole file it would produce, with
+  `changelogforge: dry run, CHANGELOG.md was not written` on stderr.
+- A range with no user-facing changes leaves the file untouched and exits 0.
+  An empty or missing `# Changelog` title is added when needed; the file must
+  already exist (otherwise the run exits 2 and says so).
+
 ### Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| 0 | release notes written, or `check` found nothing to report |
-| 1 | output file could not be written, or `check` found commits without a known type |
+| 0 | release notes written, changelog updated or left alone, or `check` found nothing to report |
+| 1 | output file could not be written, the version is already in the changelog, or `check` found commits without a known type |
 | 2 | bad arguments, bad config, unknown ref, or not a git repository |
 
 Errors go to stderr; stdout stays empty so the output can be piped.
@@ -181,8 +238,9 @@ Errors go to stderr; stdout stays empty so the output can be piped.
   Changes". There is no guessing and no AI rewriting.
 - Merge commits are skipped by default, so a merge-only history yields
   "No changes" unless `--include-merges` is passed.
-- It does not edit an existing `CHANGELOG.md` yet, and does not discover the
-  previous tag for you: pass both refs.
+- It only inserts into a `CHANGELOG.md`: existing sections are never
+  reordered, merged or rewritten, and the file must already exist. There is no
+  `--unreleased` mode and no link to compare-view diffs.
 - Control characters (`\x00`–`\x1f`) other than tab and newline are stripped
   from a commit subject and body before rendering, so a message that contains
   one cannot break the reader or the markdown output.

@@ -108,16 +108,40 @@ def render_markdown(
         lines.append(f"No changes between `{from_ref}` and `{to_ref}`.")
         return "\n".join(lines) + "\n"
 
-    grouped = group_commits(commits, sections=sections, ignore=ignore, other_title=other_title)
-    if not grouped:
+    body = render_release_body(
+        commits, repo_url=repo_url, sections=sections, ignore=ignore, other_title=other_title
+    )
+    if not body:
         lines.append(f"No user-facing changes between `{from_ref}` and `{to_ref}`.")
         return "\n".join(lines) + "\n"
 
+    lines.append(body.rstrip("\n"))
+    return "\n".join(lines) + "\n"
+
+
+def render_release_body(
+    commits: Iterable[Commit],
+    *,
+    repo_url: str | None = None,
+    sections: tuple[tuple[str, str], ...] = TYPE_SECTIONS,
+    ignore: frozenset[str] | set[str] = frozenset(),
+    other_title: str = OTHER_TITLE,
+    heading_level: int = 2,
+) -> str:
+    """Sections and entries only, for a release heading the caller writes.
+
+    ``heading_level`` is raised when the body sits under its own release
+    heading, so the document keeps a single level-two outline.
+    Returns an empty string when the range has no user-facing changes.
+    """
+    grouped = group_commits(commits, sections=sections, ignore=ignore, other_title=other_title)
+    marker = "#" * heading_level
+    lines: list[str] = []
     for title, entries in grouped:
-        lines.extend([f"## {title}", ""])
+        lines.extend([f"{marker} {title}", ""])
         lines.extend(_markdown_entry(commit, repo_url) for commit in entries)
         lines.append("")
-    return "\n".join(lines).rstrip("\n") + "\n"
+    return "\n".join(lines).rstrip("\n") + "\n" if lines else ""
 
 
 def render_json(
