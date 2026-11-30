@@ -209,6 +209,9 @@ All notable changes.
 
 - The new release goes above the older ones, below the document title; the
   sections are nested one level deeper (`###`) so the file keeps one outline.
+- A leading `## [Unreleased]` section (or `## Unreleased`) keeps its place at
+  the top: the release is written after it, not above it, so unreleased work
+  stays where Keep a Changelog puts it. Nothing else in the file is moved.
 - `--date` pins the heading date instead of using today, and
   `--release-version` pins the heading itself (needed when `--to` is a SHA or
   `HEAD`; the ref name is used otherwise).

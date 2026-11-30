@@ -75,3 +75,43 @@ def test_release_without_body_still_gets_an_heading():
     result = insert_release(EXISTING, version="v1.1.0", date="2026-02-03", body="")
     assert "## [v1.1.0] - 2026-02-03" in result
     assert result.index("## [v1.1.0]") < result.index("## [v1.0.0]")
+
+
+UNRELEASED = """# Changelog
+
+## [Unreleased]
+
+- work in progress
+
+## [v1.0.0] - 2026-01-02
+
+- first release
+"""
+
+
+@pytest.mark.parametrize("heading", ["## [Unreleased]", "## Unreleased"])
+def test_release_goes_below_an_unreleased_section(heading):
+    text = UNRELEASED.replace("## [Unreleased]", heading)
+    result = insert_release(text, version="v1.1.0", date="2026-02-03", body=BODY)
+    assert result.index(heading) < result.index("## [v1.1.0] - 2026-02-03")
+    assert result.index("## [v1.1.0] - 2026-02-03") < result.index("## [v1.0.0] - 2026-01-02")
+    assert "- work in progress" in result
+
+
+def test_unreleased_subsections_stay_with_their_section():
+    text = (
+        "# Changelog\n\n## Unreleased\n\n### Features\n\n- wip\n\n"
+        "## 1.0.0 - 2026-01-02\n\n- base\n"
+    )
+    result = insert_release(text, version="1.1.0", date="2026-02-03", body=BODY)
+    assert result.index("- wip") < result.index("## [1.1.0] - 2026-02-03")
+    assert result.index("## [1.1.0] - 2026-02-03") < result.index("## 1.0.0 - 2026-01-02")
+
+
+def test_unreleased_as_the_only_section_gets_the_release_after_it():
+    text = "# Changelog\n\n## [Unreleased]\n\n- wip\n"
+    result = insert_release(text, version="v1.1.0", date="2026-02-03", body=BODY)
+    assert result.index("## [Unreleased]") < result.index("## [v1.1.0] - 2026-02-03")
+    assert "- wip" in result
+    assert result.endswith("\n")
+    assert not result.endswith("\n\n")

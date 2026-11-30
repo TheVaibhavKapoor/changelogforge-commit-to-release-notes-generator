@@ -18,11 +18,25 @@ def normalize_version(text: str) -> str:
     return text.strip().strip("[]").lstrip("vV").strip()
 
 
+def _is_unreleased(line: str) -> bool:
+    match = _HEADING.match(line)
+    return bool(match) and normalize_version(match.group(1)).lower() == "unreleased"
+
+
 def _insert_index(lines: list[str]) -> int:
-    """Index of the newest existing release heading, or just below the title."""
+    """Index of the newest existing release heading, or just below the title.
+
+    A leading ``## [Unreleased]`` section keeps its place at the top, so the
+    new release goes after it rather than above it.
+    """
     for index, line in enumerate(lines):
         if line.startswith("## "):
-            return index
+            if not _is_unreleased(line):
+                return index
+            for later in range(index + 1, len(lines)):
+                if lines[later].startswith("## "):
+                    return later
+            return len(lines)
     for index, line in enumerate(lines):
         if line.startswith("# "):
             below = index + 1
