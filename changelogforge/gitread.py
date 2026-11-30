@@ -1,0 +1,116 @@
+"""Reading a commit range out of a local git repository."""
+
+from __future__ import annotations
+
+import re
+import subprocess
+from pathlib import Path
+
+from .commits import Commit, parse_commit
+
+FIELD_SEP = "\x1f"
+RECORD_SEP = "\x00"
+
+# One (name, git placeholder) pair per field of a log record, in the order they
+# are emitted. The format string and the parser both derive from this list, so
+# the two cannot drift apart.
+LOG_FIELDS = (
+    ("sha", "%H"),
+    ("short_sha", "%h"),
+    ("parents", "%P"),
+    ("subject", "%s"),
+    ("author", "%an"),
+    ("date", "%aI"),
+    ("body", "%b"),
+)
+LOG_FORMAT = FIELD_SEP.join(placeholder for _name, placeholder in LOG_FIELDS)
+
+# C0 controls other than tab and newline only ever arrive inside a commit
+# message; they cannot be rendered and would collide with our separators.
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f]")
+
+
+def _clean(text: str) -> str:
+    return _CONTROL.sub("", text)
+
+
+class GitError(Exception):
+    """Raised when git itself cannot answer the request."""
+
+
+def _git(repo: Path, args: list[str], timeout: float = 60.0) -> str:
+    try:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=str(repo),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except FileNotFoundError as exc:  # pragma: no cover - environment dependent
+        raise GitError("git executable not found on PATH") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise GitError(f"git {args[0]} timed out after {timeout:g}s") from exc
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()
+        raise GitError(detail or f"git {args[0]} failed with exit code {result.returncode}")
+    return result.stdout
+
+
+def rev_parse(repo: Path, ref: str) -> str:
+    """Resolve ``ref`` to a full commit SHA, or raise ``GitError``."""
+    repo = Path(repo)
+    if not repo.is_dir():
+        raise GitError(f"repository path does not exist: {repo}")
+    try:
+        return _git(repo, ["rev-parse", "--verify", f"{ref}^{{commit}}"]).strip()
+    except GitError as exc:
+        raise GitError(f"cannot resolve git ref '{ref}': {exc}") from exc
+
+
+def read_history(
+    repo: Path,
+    from_ref: str,
+    to_ref: str,
+    *,
+    include_merges: bool = False,
+) -> list[Commit]:
+    """Return commits in ``from_ref..to_ref``, oldest first.
+
+    Merge commits are skipped unless ``include_merges`` is set.
+    """
+    rev_parse(repo, from_ref)
+    rev_parse(repo, to_ref)
+    raw = _git(
+        Path(repo),
+        ["log", "-z", f"--format={LOG_FORMAT}", "--no-color", f"{from_ref}..{to_ref}"],
+    )
+    commits: list[Commit] = []
+    for record in raw.split(RECORD_SEP):
+        record = record.strip("\n")
+        if not record:
+            continue
+        fields = record.split(FIELD_SEP, len(LOG_FIELDS) - 1)
+        if len(fields) != len(LOG_FIELDS):
+            raise GitError("unexpected git log output; the repository may need 'git gc' or git is broken")
+        record_fields = dict(zip((name for name, _ in LOG_FIELDS), fields))
+        subject = _clean(record_fields["subject"]).strip()
+        body = _clean(record_fields["body"]).strip()
+        parents = record_fields["parents"]
+        is_merge = len([p for p in parents.split() if p]) > 1
+        if is_merge and not include_merges:
+            continue
+        commits.append(
+            parse_commit(
+                sha=record_fields["sha"],
+                short_sha=record_fields["short_sha"],
+                subject=subject,
+                body=body.strip(),
+                author=record_fields["author"],
+                date=record_fields["date"],
+                is_merge=is_merge,
+            )
+        )
+    commits.reverse()
+    return commits
