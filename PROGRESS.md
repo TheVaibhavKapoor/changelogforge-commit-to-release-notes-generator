@@ -66,9 +66,11 @@ Handoff log for the changelogforge builder shifts.
 
 ## In progress
 
-- Nothing mid-way. PR #2 (`feat/changelog-file-maintenance`, head `2371fb0`)
-  is open, mergeable, CI green. PR #1 (`feat/offline-changelog-cli`, head
-  `1f770d1`) is open, mergeable, CI green.
+- Nothing mid-way. PR #2 (`feat/changelog-file-maintenance`, head `47640e2`)
+  is open, mergeable/CLEAN, CI green (run 46365231377, 3.10/3.12/3.13). Its
+  head is a merge of PR #1's branch so it applies cleanly on top of PR #1.
+  PR #1 (`feat/offline-changelog-cli`, head `1f770d1`) is open, mergeable,
+  CI green (run 46364932215). Merge PR #1 first, then PR #2.
 
 ## Next
 
