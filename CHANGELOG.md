@@ -21,6 +21,8 @@
   `--date` and `--dry-run`.
 - `--from` is optional: the newest tag before `--to` is used, and an ambiguous
   or missing tag exits 2 with the tag names instead of guessing.
+- A leading `## [Unreleased]` section keeps its place at the top; the new
+  release is inserted after it.
 
 ### Fixed
 

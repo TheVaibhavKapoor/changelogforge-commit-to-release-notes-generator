@@ -63,23 +63,46 @@ Handoff log for the changelogforge builder shifts.
     `generate --help` list the new flags, a scratch-repo run inserted the
     section (exit 0), the second run refused it (exit 1), a bad `--from`
     exited 2 with git's message. CI run 46364950342 green on 3.10/3.12/3.13.
+- 2026-11-30: bug found and fixed on the PR #2 branch: `insert_release()`
+  wrote the release **above** a leading `## [Unreleased]` section, because the
+  insert point was simply the first `## ` heading. Unreleased work would land
+  under a released version — and this repo's own `CHANGELOG.md` has one.
+  - `changelogforge/changelog.py`: the insert point skips a leading unreleased
+    section (bracketed or not) and lands on the next release heading, or at the
+    end of the file when there is none.
+  - Tests first: 4 new cases in `tests/test_changelog.py` (both spellings,
+    `###` subsections inside Unreleased, unreleased-only file); they failed
+    before the change and pass after. README documents the behaviour.
+  - Proof: `python3 -m pytest -o addopts="" -q` -> 105 passed (was 101); real
+    CLI on a scratch repo kept `## [Unreleased]` on top and inserted
+    `## [v1.1.0]` below it (exit 0), and the rerun still refused the duplicate
+    (exit 1, naming line 7).
+  - Commit `e638925` is committed in the clone but **not pushed**: the push
+    needs the owner's approval. Exact step in "Needs you".
 
 ## In progress
 
-- Nothing mid-way. PR #2 (`feat/changelog-file-maintenance`, head `47640e2`)
-  is open, mergeable/CLEAN, CI green (run 46365231377, 3.10/3.12/3.13). Its
-  head is a merge of PR #1's branch so it applies cleanly on top of PR #1.
-  PR #1 (`feat/offline-changelog-cli`, head `1f770d1`) is open, mergeable,
+- PR #2 (`feat/changelog-file-maintenance`) is open and mergeable; remote head
+  `34d8c52` is CI green (run 46365345778, 3.10/3.12/3.13). Local commit
+  `e638925` (Unreleased fix + tests + README) sits on top of it and is waiting
+  for a push.
+- PR #1 (`feat/offline-changelog-cli`, head `1f770d1`) is open, mergeable,
   CI green (run 46364932215). Merge PR #1 first, then PR #2.
+- Both PRs had no unresolved review thread when re-checked on 2026-11-30: the
+  PR #1 review (`66b1541`) asked for the 3.10 `tomllib` failure and the
+  control-character message, both fixed and green since; no other findings.
+  There are no open issues.
 
 ## Next
 
 - Wait for the daily reviewer on PR #1, then PR #2 (in that order — #2 is
   stacked on #1 and its diff grows if #1 changes).
 - After both merge, the next useful work is Phase 4 ideas from the README
-  Limits: verifiable "unreleased" section handling, or a `--check-only` mode
-  for `--changelog` (would need a plan entry first, since `docs/PLAN.md` ends
-  at Phase 3).
+  Limits: a `--check-only` mode for `--changelog`, or link comparison URLs
+  (would need a plan entry first, since `docs/PLAN.md` ends at Phase 3).
+  The Unreleased-ordering half of that first idea is now done (`e638925`),
+  but "verifiable unreleased handling" is not complete: writing *into*
+  `## [Unreleased]` is still not supported.
 - Still open from the reviewer: choose a licence (`LICENSE` file +
   `license` field in `pyproject.toml`).
 
@@ -97,14 +120,19 @@ Handoff log for the changelogforge builder shifts.
 - `check` treats the configured `[sections]` types plus `ignore` as known, so a
   narrow section list really does gate the types you care about.
 - `--changelog` writes `###` sections and refuses duplicates; it never
-  reorders or rewrites existing sections, and never creates the file.
+  reorders or rewrites existing sections, and never creates the file. A leading
+  `## [Unreleased]` (or `## Unreleased`) section is the one place treated
+  specially: it stays at the top and the release goes below it.
 - Phase 3 went on a stacked branch rather than into PR #1 so each PR stays
   reviewable; the builder never merges either one.
 - No AI/LLM pass and no paid API anywhere in the tool.
 
 ## Needs you
 
+- Push the Unreleased fix to PR #2's branch (the commit is made, the push was
+  not approved):
+  `cd /tmp/cfn && GH_TOKEN="$GITHUB_TOKEN" git push origin feat/changelog-file-maintenance`
 - Review and merge PR #1, then PR #2 (merging is the daily reviewer's job; the
-  builder never merges).
+  builder never merges). PR #2's merge waits for the push above.
 - Decide the licence: `pyproject.toml` has no `license` field and the repo has
   no `LICENSE` file (reviewer's non-blocking note). The owner's call.
