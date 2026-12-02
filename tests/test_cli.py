@@ -63,10 +63,10 @@ def test_unknown_tag_exits_two_with_message(release_repo, capsys):
     assert captured.out == ""
 
 
-def test_missing_required_flag_exits_two(release_repo):
-    with pytest.raises(SystemExit) as error:
-        run(["generate", "--repo", str(release_repo), "--from", "v1.0.0"])
-    assert error.value.code == 2
+def test_generate_with_only_a_start_ref_ends_at_head(release_repo, capsys):
+    code = run(["generate", "--repo", str(release_repo), "--from", "v1.0.0"])
+    assert code == 0
+    assert capsys.readouterr().out.startswith("# Release notes: HEAD")
 
 
 def test_not_a_git_repository_exits_two(tmp_path, capsys):
@@ -456,3 +456,83 @@ def test_changelog_sections_are_nested_under_the_release_heading(release_repo, t
     release = text[text.index("## [v1.1.0]") : text.index("## [v1.0.0]")]
     assert "\n### Features\n" in release
     assert "\n## Features\n" not in release
+
+
+def test_to_defaults_to_head(release_repo, capsys):
+    commit(release_repo, "fix: after the last tag")
+    code = run(["generate", "--repo", str(release_repo), "--from", "v1.0.0"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert out.startswith("# Release notes: HEAD")
+    assert "after the last tag" in out
+
+
+def test_to_defaults_to_head_for_check(repo):
+    commit(repo, "feat: base")
+    run_git(repo, "tag", "v0.1.0")
+    commit(repo, "wip")
+    code = run(["check", "--repo", str(repo), "--from", "v0.1.0"])
+    assert code == 1
+
+
+def test_default_to_with_changelog_needs_a_release_version(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    before = target.read_text(encoding="utf-8")
+    code = run(
+        ["generate", "--repo", str(release_repo), "--from", "v1.0.0", "--changelog", str(target)]
+    )
+    assert code == 2
+    assert "--release-version" in capsys.readouterr().err
+    assert target.read_text(encoding="utf-8") == before
+
+
+def test_help_documents_the_head_default(capsys):
+    with pytest.raises(SystemExit) as error:
+        run(["generate", "--help"])
+    assert error.value.code == 0
+    assert "(default: HEAD)" in capsys.readouterr().out
+
+
+def test_check_json_lists_problems_and_exits_one(repo, capsys):
+    commit(repo, "feat: base")
+    run_git(repo, "tag", "v0.1.0")
+    commit(repo, "wip")
+    code = run(["check", "--repo", str(repo), "--from", "v0.1.0", "--to", "HEAD", "--json"])
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert code == 1
+    assert payload["from"] == "v0.1.0"
+    assert payload["to"] == "HEAD"
+    assert payload["commit_count"] == 1
+    assert payload["problem_count"] == 1
+    problem = payload["problems"][0]
+    assert problem["description"] == "wip"
+    assert problem["type"] is None
+    assert problem["reason"] == "no conventional type"
+    assert len(problem["short_sha"]) >= 7
+    assert captured.err == ""
+
+
+def test_check_json_reports_a_clean_range(repo, capsys):
+    commit(repo, "feat: base")
+    run_git(repo, "tag", "v0.1.0")
+    commit(repo, "fix: something")
+    code = run(["check", "--repo", str(repo), "--from", "v0.1.0", "--json"])
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert code == 0
+    assert payload["commit_count"] == 1
+    assert payload["problem_count"] == 0
+    assert payload["problems"] == []
+    assert captured.err == ""
+
+
+def test_check_json_names_a_configured_type_gap(repo, capsys):
+    (repo / ".changelogforge.toml").write_text('[sections]\nfeat = "Features"\n', encoding="utf-8")
+    commit(repo, "feat: base")
+    run_git(repo, "tag", "v0.1.0")
+    commit(repo, "docs: explain usage")
+    code = run(["check", "--repo", str(repo), "--from", "v0.1.0", "--json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert code == 1
+    assert payload["problems"][0]["reason"] == "unknown type 'docs'"

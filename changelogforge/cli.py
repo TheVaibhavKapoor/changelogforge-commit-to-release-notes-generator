@@ -17,6 +17,7 @@ from .render import render_json, render_markdown, render_release_body
 
 EXAMPLES = """\
 examples:
+  changelogforge generate
   changelogforge generate --from v1.0.0 --to v1.1.0
   changelogforge generate --to v1.1.0
   changelogforge generate --from v1.0.0 --to HEAD --output RELEASE_NOTES.md
@@ -26,6 +27,7 @@ examples:
   changelogforge generate --from v1.0.0 --to v1.1.0 \\
       --repo-url https://github.com/acme/app
   changelogforge check --from v1.0.0 --to HEAD
+  changelogforge check --from v1.0.0 --json
 
 settings:
   .changelogforge.toml in the repository root (or --config PATH):
@@ -50,8 +52,19 @@ def _add_common_args(parser: argparse.ArgumentParser) -> None:
         "--config",
         help="config file to use instead of .changelogforge.toml in the repository root",
     )
-    parser.add_argument("--from", dest="from_ref", metavar="REF", help="start ref, excluded from output (default: the newest tag before --to)")
-    parser.add_argument("--to", dest="to_ref", required=True, metavar="REF", help="end ref, included in output")
+    parser.add_argument(
+        "--from",
+        dest="from_ref",
+        metavar="REF",
+        help="start ref, excluded from output (default: the newest tag before --to)",
+    )
+    parser.add_argument(
+        "--to",
+        dest="to_ref",
+        default="HEAD",
+        metavar="REF",
+        help="end ref, included in output (default: HEAD)",
+    )
     parser.add_argument("--include-merges", action="store_true", help="include merge commits (skipped by default)")
 
 
@@ -108,6 +121,11 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     _add_common_args(check)
+    check.add_argument(
+        "--json",
+        action="store_true",
+        help="emit the problems as JSON on stdout, with nothing on stderr",
+    )
     return parser
 
 
@@ -306,11 +324,13 @@ def _check(args: argparse.Namespace) -> int:
         for commit in commits
         if not commit.breaking and (commit.type is None or commit.type not in known)
     ]
+    if args.json:
+        return _check_json(commits, problems, from_ref=from_ref, to_ref=args.to_ref)
     if not problems:
         return 0
 
     for commit in problems:
-        reason = "no conventional type" if commit.type is None else f"unknown type {commit.type!r}"
+        reason = _check_reason(commit)
         print(f"{commit.short_sha}  {commit.description}  [{reason}]")
     print(
         f"changelogforge: {len(problems)} of {len(commits)} commits in "
@@ -318,6 +338,32 @@ def _check(args: argparse.Namespace) -> int:
         file=sys.stderr,
     )
     return 1
+
+
+def _check_reason(commit) -> str:
+    return "no conventional type" if commit.type is None else f"unknown type {commit.type!r}"
+
+
+def _check_json(commits, problems, *, from_ref: str, to_ref: str) -> int:
+    payload = {
+        "from": from_ref,
+        "to": to_ref,
+        "commit_count": len(commits),
+        "problem_count": len(problems),
+        "problems": [
+            {
+                "sha": commit.sha,
+                "short_sha": commit.short_sha,
+                "type": commit.type,
+                "scope": commit.scope,
+                "description": commit.description,
+                "reason": _check_reason(commit),
+            }
+            for commit in problems
+        ],
+    }
+    sys.stdout.write(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+    return 1 if problems else 0
 
 
 def main(argv: list[str] | None = None) -> int:

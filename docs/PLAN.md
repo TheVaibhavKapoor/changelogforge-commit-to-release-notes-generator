@@ -112,3 +112,18 @@ Goal: prepend a release to an existing `CHANGELOG.md` without duplicates.
 - [x] Tests first for insertion position, duplicate refusal, dry run and tag discovery.
 
 Acceptance: running twice on the same range leaves the file byte-identical.
+
+## Phase 4: Head defaults and machine-readable checks
+
+Goal: the two most common invocations work without flags, and CI can parse
+`check` output.
+
+- [x] `--to` defaults to `HEAD`, so `changelogforge generate` is newest tag .. HEAD.
+- [x] `changelogforge check --json` prints `from`, `to`, `commit_count`,
+      `problem_count` and `problems[]` on stdout with an empty stderr.
+- [x] Tests first for the default end ref (generate, check, `--changelog`).
+- [x] README samples taken from real runs; one behaviour change documented:
+      `--to` is no longer required.
+
+Acceptance: `changelogforge generate` in a tagged repo prints notes for HEAD,
+and `changelogforge check --from v1.0.0 --json | jq .problem_count` works.

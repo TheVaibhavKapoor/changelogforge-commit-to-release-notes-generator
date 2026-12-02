@@ -59,7 +59,7 @@ The output above is a real run of the command on a test repository.
 | --- | --- |
 | `--repo PATH` | repository to read (default: `.`) |
 | `--from REF` | start ref, excluded from the notes (default: the newest tag before `--to`) |
-| `--to REF` | end ref, included in the notes (required) |
+| `--to REF` | end ref, included in the notes (default: `HEAD`) |
 | `-o`, `--output FILE` | write to a file instead of stdout; nothing is printed on success |
 | `--json` | emit JSON instead of markdown |
 | `--repo-url URL` | base URL used to link commit SHAs, e.g. `https://github.com/acme/app`; overrides the config file |
@@ -71,6 +71,18 @@ The output above is a real run of the command on a test repository.
 | `--dry-run` | with `--changelog`: print the result and write nothing |
 
 `REF` is anything git resolves, so `v1.0.0`, `HEAD`, `main~3` or a SHA all work.
+`--to` defaults to `HEAD`, so `changelogforge generate` writes the notes for
+everything since the newest tag:
+
+```text
+$ changelogforge generate
+# Release notes: HEAD
+
+## Features
+
+- add json output (6bfb291)
+```
+
 When `--from` is left out it is the newest tag before `--to`. If no tag is
 reachable, or more than one tag points at that release, the run stops with
 exit code 2 and names the tags, so pass `--from` yourself.
@@ -109,18 +121,46 @@ changelogforge check --from v1.0.0 --to HEAD
 
 Lists commits that are not a Conventional Commit of a configured type and
 exits 1, so a workflow can fail before release notes are written. It takes
-`--repo`, `--from`, `--to`, `--config` and `--include-merges` like `generate`.
+`--repo`, `--from`, `--to`, `--config`, `--include-merges` and `--json` like
+`generate`.
 
 ```text
 $ changelogforge check --from v1.0.0 --to HEAD
-d159224  explain flags  [unknown type 'docs']
-ac77758  wip stuff  [no conventional type]
-changelogforge: 2 of 4 commits in v1.0.0..HEAD need a known type
+changelogforge: 1 of 3 commits in v1.0.0..HEAD need a known type
+fb0be17  wip stuff  [no conventional type]
 ```
 
 That is a real run: with `[sections]` listing only `feat` and `fix` and
-`ignore = ["chore"]`, the `docs` commit has no section and the `wip` commit
-has no type. A clean range prints nothing and exits 0.
+`ignore = ["chore"]`, the `wip` commit has no type, so it is the only problem
+out of three commits. (The summary goes to stderr and can appear before the
+rows when stdout is a pipe.) A clean range prints nothing and exits 0.
+
+With `--json` the problems go to stdout as one JSON document and stderr stays
+empty, so a workflow can parse it; the exit code is still 1 when there is a
+problem and 0 when the range is clean:
+
+```text
+$ changelogforge check --from v1.0.0 --json
+{
+  "from": "v1.0.0",
+  "to": "HEAD",
+  "commit_count": 3,
+  "problem_count": 1,
+  "problems": [
+    {
+      "sha": "fb0be17cb4570907756d9f31e4188d2490ca989a",
+      "short_sha": "fb0be17",
+      "type": null,
+      "scope": null,
+      "description": "wip stuff",
+      "reason": "no conventional type"
+    }
+  ]
+}
+```
+
+`type` and `scope` are `null` when the subject has none; `reason` is
+`no conventional type` or `unknown type 'docs'`.
 
 
 ### JSON

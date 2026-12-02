@@ -23,6 +23,10 @@
   or missing tag exits 2 with the tag names instead of guessing.
 - A leading `## [Unreleased]` section keeps its place at the top; the new
   release is inserted after it.
+- `--to` defaults to `HEAD`, so `changelogforge generate` alone writes the
+  notes for everything since the newest tag.
+- `changelogforge check --json` prints the problems as one JSON document on
+  stdout with nothing on stderr, and keeps the 1/0 exit codes.
 
 ### Fixed
 
