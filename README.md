@@ -285,8 +285,9 @@ Errors go to stderr; stdout stays empty so the output can be piped.
   reordered, merged or rewritten, and the file must already exist. There is no
   `--unreleased` mode and no link to compare-view diffs.
 - Control characters (`\x00`–`\x1f`) other than tab and newline are stripped
-  from a commit subject and body before rendering, so a message that contains
-  one cannot break the reader or the markdown output.
+  from a commit message before rendering, so a message that contains one cannot
+  break the reader or the markdown output. A control character sitting between
+  two words becomes a space, and the text after it is kept rather than cut off.
 
 `docs/PLAN.md` lists what comes next.
 

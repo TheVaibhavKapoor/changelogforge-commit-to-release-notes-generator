@@ -82,6 +82,43 @@ def test_control_separator_in_a_message_does_not_break_the_reader(repo):
     assert "guard" in commits[0].subject
 
 
+def test_a_separator_inside_a_subject_keeps_the_text_after_it(repo):
+    commit(repo, "feat: base")
+    run_git(repo, "tag", "v0.1.0")
+    commit(repo, "feat: alpha\x1fomega keeps going")
+    (single,) = read_history(repo, "v0.1.0", "HEAD")
+    assert single.subject == "feat: alpha omega keeps going"
+    assert single.description == "alpha omega keeps going"
+    assert single.author == "Test Author"
+
+
+def test_a_separator_inside_a_body_keeps_the_text_after_it(repo):
+    commit(repo, "feat: base")
+    run_git(repo, "tag", "v0.1.0")
+    run_git(
+        repo,
+        "commit",
+        "--allow-empty",
+        "-m",
+        "fix: tighten the parser",
+        "-m",
+        "first line\x1fstill here\n\nBREAKING CHANGE: separator\x1fgone",
+    )
+    (single,) = read_history(repo, "v0.1.0", "HEAD")
+    assert single.body.splitlines()[0] == "first line still here"
+    assert single.breaking is True
+    assert single.breaking_note == "separator gone"
+
+
+def test_a_wrapped_subject_is_joined_the_way_git_reports_it(repo):
+    commit(repo, "feat: base")
+    run_git(repo, "tag", "v0.1.0")
+    run_git(repo, "commit", "--allow-empty", "-m", "fix: long line\nwrapped on purpose\n\nwhy it matters")
+    (single,) = read_history(repo, "v0.1.0", "HEAD")
+    assert single.subject == "fix: long line wrapped on purpose"
+    assert single.body == "why it matters"
+
+
 def test_clean_strips_controls_but_keeps_layout_characters():
     raw = "fix: tab\there\x1f and \x00nul\r\nnext line"
     assert _clean(raw) == "fix: tab\there and nul\nnext line"

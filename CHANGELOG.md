@@ -30,6 +30,13 @@
 
 ### Fixed
 
+- A `\x1f` inside a commit subject no longer truncates the subject and pushes
+  the remaining fields out of place; the whole message is read as one field and
+  split into subject and body after cleaning. A control character between two
+  words now reads as a space instead of joining them.
+
+### Fixed
+
 - A commit message containing a field or record separator (`\x1f`, NUL) no
   longer aborts the run: control characters are stripped from the subject and
   body, and only the body is split off with the remaining separator.
