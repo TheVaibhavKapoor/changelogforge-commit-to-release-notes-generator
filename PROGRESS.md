@@ -4,11 +4,10 @@ Handoff log for the changelogforge builder shifts. Repository:
 `TheVaibhavKapoor/changelogforge-commit-to-release-notes-generator`.
 The builder never merges; PRs wait for the changelogforge daily reviewer.
 
-This workspace is a copy of the project (real source files, not a note about
-them). Commits are made in the local clone of the repository; **pushing is
-refused for this shift**, so the two commits below exist only locally and are
-not on GitHub yet. Until they are pushed, the copy of the same files in this
-workspace is the reviewable state.
+**Push is refused for this shift** (the approval gate cannot be answered while
+the routine runs). Everything below is committed in the local clone
+`/tmp/cfn`; the copy of the same files in this workspace is the reviewable
+state. Until the branch is pushed, GitHub still shows PR #2 at `34d8c52`.
 
 ## Done
 
@@ -17,137 +16,149 @@ workspace is the reviewable state.
 - 2026-11-30: Phase 3 (`--changelog`, duplicate refusal, `--dry-run`,
   previous-tag discovery) — PR #2, open; leading `## [Unreleased]` fix —
   `e638925`, `47b0d90`.
-- 2026-12-01: Phase 4 — `--to` defaults to `HEAD`, `check --json` — now
-  committed as `29e3832` (local only).
-- 2026-12-02 (this shift): the `\x1f` data-loss bug from PR #1 review item 3
-  and PR #2 review item "inherited from base" is fixed — `5854944` (local only).
-  Three new tests; one existing weak test kept and strengthened by them.
+- 2026-12-01: Phase 4 — `--to` defaults to `HEAD`, `check --json` — `29e3832`.
+- 2026-12-02: `\x1f` data-loss bug in a commit message — `5854944`.
+- 2026-12-03 (this shift): Phase 5, the `[Unreleased]` section —
+  `bb6ecde`, **local only**:
+
+  ```text
+  bb6ecde feat(cli): refresh the Unreleased section with --unreleased
+   CHANGELOG.md                |   4 ++
+   README.md                   |  44 +++++++++++++++
+   changelogforge/changelog.py |  61 +++++++++++++++++++++
+   changelogforge/cli.py       |  67 +++++++++++++++++++++-
+   docs/PLAN.md                |  24 +++++++-
+   tests/test_changelog.py     |  50 ++++++++++++++++-
+   tests/test_cli.py           | 131 ++++++++++++++++++++++++++++++++++++++++++++
+   7 files changed, 376 insertions(+), 5 deletions(-)
+  ```
+
+## What Phase 5 is
+
+`changelogforge generate --changelog FILE --unreleased` rewrites the body of
+the `[Unreleased]` section from the newest tag (or `--from`) to `--to`
+(default `HEAD`). New pure function `set_unreleased()` in
+`changelogforge/changelog.py`; the CLI branch is `_write_unreleased()`.
+
+- Idempotent: a second run on the same history leaves the file byte-identical,
+  so it is safe in CI or a pre-commit hook.
+- A file with no `[Unreleased]` section gets one above its newest release; a
+  file with no title gets `# Changelog`; CRLF files stay CRLF.
+- Draft `###` subsections under the section are replaced, not appended.
+- The heading keeps the file's own spelling (`## Unreleased` is not renamed).
+- `--release-version` / `--date` are refused with `--unreleased` (exit 2, no
+  heading date to write), and `--unreleased` without `--changelog` exits 2.
+- A range with no user-facing changes leaves the file untouched and prints
+  `changelogforge: no user-facing changes in this range, FILE was not changed`
+  on stderr, exit 0.
+- `--dry-run` prints the whole updated file on stdout, writes nothing.
 
 ## Proof
 
-Red first, with the three tests added and `gitread.py` unchanged:
+Red first, before either implementation existed:
 
 ```text
-$ python3 -m pytest tests/test_gitread.py -q
-E  AssertionError: assert 'feat: alpha' == 'feat: alpha omega keeps going'
-E  AssertionError: assert 'first line still here' in 'first linestill here\n\nBREAKING CHANGE: separator gone'
-2 failed, 21 passed
-```
-
-Real CLI run on a temporary repo whose commit subject is
-`feat: alpha\x1fomega keeps going`:
-
-```text
-# before
-## Features
-- alpha (14627f8)
-
-# after
-## Features
-- alpha omega keeps going (14627f8)
+$ python3 -m pytest -q
+E   ImportError: cannot import name 'set_unreleased' from 'changelogforge.changelog'
+ERROR tests/test_changelog.py
 ```
 
 Green after:
 
 ```text
-$ python3 -m pytest -o addopts="" -q
-115 passed in 2.77s
+$ python3 -m pytest -o addopts="" -q          # in this workspace and in /tmp/cfn
+128 passed in 1.59s
 ```
 
-Packed install, from a wheel built in this tree:
+New tests (13): 6 in `tests/test_changelog.py` (replace body, idempotent,
+create above newest release, replace subsections, CRLF, empty file gets a
+title) and 7 in `tests/test_cli.py` (rewrite from newest tag, byte-identical
+second run, `--dry-run`, needs `--changelog`, refuses `--release-version`,
+refuses `--date`, nothing to report leaves the file alone).
+
+Real run on a scratch repo (`v1.0.0`, then `feat(api): add health endpoint`,
+`fix: keep empty repos working (#14)`), whose `CHANGELOG.md` held a stale
+`- old note`:
 
 ```text
-$ python3 -m pip wheel -q --no-deps -w /tmp/dist .
-$ python3 -m venv /tmp/v && /tmp/v/bin/pip install -q /tmp/dist/changelogforge-0.1.0-py3-none-any.whl
-$ /tmp/v/bin/changelogforge --version
-changelogforge 0.1.0
-$ /tmp/v/bin/changelogforge generate --repo /tmp/sepcheck --from v0.9.0
-# Release notes: HEAD
+$ python3 -m changelogforge generate --repo $work --changelog $work/CHANGELOG.md --unreleased
+$ cat $work/CHANGELOG.md
+# Changelog
 
-## Features
+## [Unreleased]
 
-- alpha omega keeps going (14627f8)
+### Features
+
+- **api**: add health endpoint (0947796)
+
+### Bug Fixes
+
+- keep empty repos working (#14) (1e86bcf)
+
+## [v1.0.0] - 2026-01-05
+
+### Features
+
+- first release
+
+$ md5sum $work/CHANGELOG.md   # second run
+21c58a4730ac3b77b0067cd1c729a25c  CHANGELOG.md
+$ md5sum $work/CHANGELOG.md   # third run
+21c58a4730ac3b77b0067cd1c729a25c  CHANGELOG.md
 ```
 
-## The fix (`5854944`, in `changelogforge/gitread.py`)
+Refusals, verbatim:
 
-```diff
- LOG_FIELDS = (
-     ("sha", "%H"),
-     ("short_sha", "%h"),
-     ("parents", "%P"),
--    ("subject", "%s"),
-     ("author", "%an"),
-     ("date", "%aI"),
--    ("body", "%b"),
-+    ("message", "%B"),
- )
- _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f]")
-+_CONTROL_BETWEEN_WORDS = re.compile(r"(?<=\S)[\x00-\x08\x0b-\x1f](?=\S)")
-
- def _clean(text: str) -> str:
-+    text = _CONTROL_BETWEEN_WORDS.sub(" ", text)
-     return _CONTROL.sub("", text)
-
-+def _split_message(message: str) -> tuple[str, str]:
-+    lines = message.strip("\n").split("\n")
-+    end = 0
-+    while end < len(lines) and lines[end].strip():
-+        end += 1
-+    subject = " ".join(line.strip() for line in lines[:end])
-+    body = "\n".join(lines[end:]).strip("\n")
-+    return subject, body
-+
- def read_history(...):
--        subject = _clean(record_fields["subject"]).strip()
--        body = _clean(record_fields["body"]).strip()
-+        subject, body = _split_message(_clean(record_fields["message"]))
+```text
+$ changelogforge generate --repo $work --changelog $work/CHANGELOG.md --unreleased --release-version v2.0.0
+changelogforge: --release-version cannot be combined with --unreleased; it has no heading or date
+exit=2
+$ changelogforge generate --repo $work --unreleased
+changelogforge: --unreleased only applies with --changelog
+exit=2
 ```
 
-Why: a `%s` in the middle of the record made a `\x1f` in a subject shift
-author/date/body and drop the rest of the subject. The message is now the last
-field (so a separator inside it stays inside it) and is cleaned before subject
-and body are split apart, which reproduces git's own `%s` / `%b` (first
-paragraph joined with spaces, body after it).
+Packed install this shift (fresh venv, `pip install` of the tree):
+
+```text
+$ /tmp/.../venv/bin/changelogforge --help
+usage: changelogforge [-h] [--version] command ...
+$ /tmp/.../venv/bin/changelogforge generate --repo $work --changelog $work/CHANGELOG.md --unreleased --dry-run
+... ## [v1.0.0] - 2026-01-05 ...
+exit=0
+```
 
 ## In progress
 
-Nothing half-written. The tree matches the two local commits:
-
-```text
-$ git log --oneline -4
-5854944 fix(gitread): keep the text after a control character in a commit message
-29e3832 feat(cli): default --to to HEAD and add check --json
-47b0d90 docs: record the Unreleased fix in the changelog and handoff notes
-e638925 fix(changelog): insert under a leading Unreleased section
-```
+Nothing half-written. Tree matches `bb6ecde`; `git status -s` is clean and the
+branch is `ahead 11` of `origin/feat/offline-changelog-cli`.
 
 ## Next
 
 1. Push `feat/changelog-file-maintenance` (needs a person: approval). That adds
-   `e638925`, `47b0d90`, `29e3832`, `5854944` to PR #2 and lets CI run on
-   Python 3.10/3.12/3.13.
-2. After PR #1 and #2 are reviewed and merged, Phase 5 candidate from
-   `docs/PLAN.md`: nothing scheduled yet — the next useful item is a
-   `--unreleased` mode, which the README currently lists under Limits as absent.
-3. Remaining PR #2 review nit still open: duplicate detection matches
-   `## [1.1.0]` and `## v1.1.0`, but not a heading with a trailing comparison
-   link (`## [1.1.0] - 2026-01-01 ([diff](...))`) — the `- date` tail is
-   allowed, so verify against a real file before calling it a bug.
+   `e638925`, `47b0d90`, `29e3832`, `5854944`, `bb6ecde` to PR #2 and lets CI
+   run on Python 3.10/3.12/3.13.
+2. Then: PR #1 review, PR #2 review, merge order — reviewer's job.
+3. After merge, the next useful item: `CHANGELOG.md` has two separate
+   `### Fixed` subsections in `[Unreleased]` (lines 31 and 38 before this
+   shift) — merge them when the file is next edited, so the tool's own output
+   stays one subsection per type.
+4. Open question from PR #2 review, still unchecked: duplicate detection
+   matches `## [1.1.0]` and `## v1.1.0` but not a heading with a trailing
+   comparison link. Verify against a real file before calling it a bug.
 
 ## Decisions
 
-- Fix location: `gitread.py`, not a post-processing filter in `render.py` —
-  the reader is where data was being lost.
-- `%B` + own split over `%s`/`%b`: keeps exactly git's semantics for normal
-  messages (a wrapped first paragraph still joins with spaces, pinned by
-  `test_a_wrapped_subject_is_joined_the_way_git_reports_it`) and makes a
-  separator inside a message harmless.
-- A control character between two words becomes a space, elsewhere it is
-  removed — keeps `alphaomega` from becoming one word, keeps the existing
-  `_clean` test passing.
-- Two commits this shift (`29e3832`, `5854944`): one finishes Phase 4, one
-  fixes the bug. Well under the 8/day limit.
+- `--unreleased` is a flag on `generate`, not a new subcommand: it is the same
+  computation with a different destination.
+- The section body is **replaced**, never merged, because that is the only way
+  to make a second run byte-identical; the file's older releases are never
+  touched.
+- No `--json` here: `--json` with `--changelog` was already refused in Phase 3,
+  and the output is a file, not a report.
+- Empty range returns 0 and leaves the file alone rather than emptying the
+  section: deleting a person's draft notes is worse than a stale note.
+- One commit this shift (`bb6ecde`), well under the 8/day limit.
 
 ## Needs you
 
