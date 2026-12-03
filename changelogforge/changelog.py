@@ -46,6 +46,67 @@ def _insert_index(lines: list[str]) -> int:
     return 0
 
 
+def _section_span(lines: list[str], is_wanted) -> tuple[int, int] | None:
+    """First ``## `` heading that ``is_wanted`` accepts, and where it ends.
+
+    The section runs up to the next ``## `` heading or the end of the file,
+    so a nested ``###`` subsection stays inside it.
+    """
+    for index, line in enumerate(lines):
+        if line.startswith("## ") and is_wanted(line):
+            for later in range(index + 1, len(lines)):
+                if lines[later].startswith("## "):
+                    return index, later
+            return index, len(lines)
+    return None
+
+
+def set_unreleased(existing: str, *, body: str) -> str:
+    """Return ``existing`` with the body of its Unreleased section replaced.
+
+    Running it twice on the same history gives the same bytes, so the section
+    can be refreshed on every build. The heading keeps whatever the file
+    already calls it; a file without the section gets one above its newest
+    release.
+    """
+    newline = "\r\n" if "\r\n" in existing else "\n"
+    lines = existing.replace("\r\n", "\n").splitlines()
+
+    section: list[str] = []
+    if body.strip():
+        section = body.replace("\r\n", "\n").strip("\n").split("\n")
+
+    span = _section_span(lines, _is_unreleased)
+    if span is None:
+        index = _insert_index(lines)
+        heading = "## [Unreleased]"
+        before, after = lines[:index], lines[index:]
+    else:
+        index, end = span
+        heading = lines[index].rstrip()
+        before, after = lines[:index], lines[end:]
+
+    while before and not before[-1].strip():
+        before.pop()
+    result = list(before)
+    if result:
+        result.append("")
+    result.extend([heading, ""])
+    if section:
+        result.extend([*section, ""])
+    tail = list(after)
+    while tail and not tail[0].strip():
+        tail.pop(0)
+    result.extend(tail)
+    while result and not result[-1].strip():
+        result.pop()
+    if not existing.strip():
+        result = [DEFAULT_TITLE, "", *result]
+
+    text = "\n".join(result) + "\n"
+    return text if newline == "\n" else text.replace("\n", "\r\n")
+
+
 def insert_release(existing: str, *, version: str, date: str, body: str) -> str:
     """Return ``existing`` with a new release section above the older releases.
 

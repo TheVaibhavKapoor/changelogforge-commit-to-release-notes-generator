@@ -536,3 +536,134 @@ def test_check_json_names_a_configured_type_gap(repo, capsys):
     payload = json.loads(capsys.readouterr().out)
     assert code == 1
     assert payload["problems"][0]["reason"] == "unknown type 'docs'"
+
+
+def unreleased_changelog(tmp_path):
+    path = tmp_path / "CHANGELOG.md"
+    path.write_text(
+        "# Changelog\n\n## [Unreleased]\n\n- stale note\n\n"
+        "## [v1.0.0] - 2026-01-02\n\n### Features\n\n- first release\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_unreleased_rewrites_the_section_from_the_newest_tag(release_repo, tmp_path, capsys):
+    target = unreleased_changelog(tmp_path)
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--to",
+            "HEAD",
+            "--changelog",
+            str(target),
+            "--unreleased",
+        ]
+    )
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert "## [Unreleased]" in text
+    assert "add health endpoint" in text
+    assert "- stale note" not in text
+    assert "- first release" in text
+    assert text.index("## [Unreleased]") < text.index("## [v1.0.0] - 2026-01-02")
+    assert capsys.readouterr().out == ""
+
+
+def test_unreleased_run_twice_leaves_the_file_byte_identical(release_repo, tmp_path):
+    target = unreleased_changelog(tmp_path)
+    argv = [
+        "generate",
+        "--repo",
+        str(release_repo),
+        "--to",
+        "HEAD",
+        "--changelog",
+        str(target),
+        "--unreleased",
+    ]
+    assert run(argv) == 0
+    once = target.read_bytes()
+    assert run(argv) == 0
+    assert target.read_bytes() == once
+
+
+def test_unreleased_dry_run_prints_and_writes_nothing(release_repo, tmp_path, capsys):
+    target = unreleased_changelog(tmp_path)
+    before = target.read_bytes()
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--changelog",
+            str(target),
+            "--unreleased",
+            "--dry-run",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "## [Unreleased]" in captured.out
+    assert "dry run" in captured.err
+    assert target.read_bytes() == before
+
+
+def test_unreleased_needs_a_changelog_file(release_repo, capsys):
+    code = run(["generate", "--repo", str(release_repo), "--unreleased"])
+    assert code == 2
+    assert "--changelog" in capsys.readouterr().err
+
+
+def test_unreleased_refuses_a_release_version(release_repo, tmp_path, capsys):
+    target = unreleased_changelog(tmp_path)
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--changelog",
+            str(target),
+            "--unreleased",
+            "--release-version",
+            "v2.0.0",
+        ]
+    )
+    assert code == 2
+    assert "--release-version" in capsys.readouterr().err
+
+
+def test_unreleased_refuses_a_date(release_repo, tmp_path, capsys):
+    target = unreleased_changelog(tmp_path)
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--changelog",
+            str(target),
+            "--unreleased",
+            "--date",
+            "2026-02-03",
+        ]
+    )
+    assert code == 2
+    assert "--date" in capsys.readouterr().err
+
+
+def test_unreleased_with_nothing_since_the_tag_leaves_the_file_alone(repo, tmp_path, capsys):
+    target = unreleased_changelog(tmp_path)
+    before = target.read_bytes()
+    (repo / ".changelogforge.toml").write_text('ignore = ["chore"]\n', encoding="utf-8")
+    commit(repo, "feat: base")
+    run_git(repo, "tag", "v1.0.0")
+    commit(repo, "chore: tidy")
+    code = run(
+        ["generate", "--repo", str(repo), "--changelog", str(target), "--unreleased"]
+    )
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "no user-facing changes" in captured.err
+    assert target.read_bytes() == before

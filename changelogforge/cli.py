@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .changelog import ChangelogError, insert_release
+from .changelog import ChangelogError, insert_release, set_unreleased
 from .config import Config, ConfigError, load_config
 from .gitread import GitError, previous_tag, read_history
 from .render import render_json, render_markdown, render_release_body
@@ -24,6 +24,7 @@ examples:
   changelogforge generate --from v1.0.0 --to HEAD --json
   changelogforge generate --to v1.1.0 --changelog CHANGELOG.md --dry-run
   changelogforge generate --to v1.1.0 --changelog CHANGELOG.md --date 2026-02-03
+  changelogforge generate --changelog CHANGELOG.md --unreleased
   changelogforge generate --from v1.0.0 --to v1.1.0 \\
       --repo-url https://github.com/acme/app
   changelogforge check --from v1.0.0 --to HEAD
@@ -107,6 +108,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="release date for the --changelog heading (default: today, UTC)",
     )
     generate.add_argument(
+        "--unreleased",
+        action="store_true",
+        help=(
+            "with --changelog: refresh the [Unreleased] section from the newest tag to --to, "
+            "instead of adding a release"
+        ),
+    )
+    generate.add_argument(
         "--dry-run",
         action="store_true",
         help="with --changelog: print the release section and write nothing",
@@ -180,7 +189,7 @@ def _generate(args: argparse.Namespace) -> int:
         return _fail(exc)
 
     version = None
-    if changelog_path is not None:
+    if changelog_path is not None and not args.unreleased:
         version = args.release_version or args.to_ref
         if args.release_version is None and _looks_like_commit_id(version):
             print(
@@ -198,6 +207,14 @@ def _generate(args: argparse.Namespace) -> int:
     }
 
     if changelog_path is not None:
+        if args.unreleased:
+            return _write_unreleased(
+                args=args,
+                path=changelog_path,
+                commits=commits,
+                repo_url=repo_url,
+                grouping=grouping,
+            )
         return _write_changelog(
             args=args,
             path=changelog_path,
@@ -245,6 +262,15 @@ def _looks_like_commit_id(ref: str) -> bool:
 
 def _release_option_problem(args: argparse.Namespace) -> str | None:
     """Explain a flag combination that cannot work, or return None."""
+    if args.unreleased and args.changelog is None:
+        return "--unreleased only applies with --changelog"
+    if args.unreleased:
+        for flag, value in (
+            ("--release-version", args.release_version),
+            ("--date", args.date),
+        ):
+            if value:
+                return f"{flag} cannot be combined with --unreleased; it has no heading or date"
     if args.changelog is None:
         for flag, value in (
             ("--release-version", args.release_version),
@@ -290,6 +316,43 @@ def _write_changelog(
     except ChangelogError as exc:
         print(f"changelogforge: {exc}: {path}", file=sys.stderr)
         return 1
+
+    if args.dry_run:
+        sys.stdout.write(updated)
+        print(f"changelogforge: dry run, {path} was not written", file=sys.stderr)
+        return 0
+
+    try:
+        path.write_text(updated, encoding="utf-8")
+    except OSError as exc:
+        print(f"changelogforge: cannot write {path}: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _write_unreleased(
+    *,
+    args: argparse.Namespace,
+    path: Path,
+    commits,
+    repo_url: str | None,
+    grouping: dict,
+) -> int:
+    body = render_release_body(commits, repo_url=repo_url, heading_level=3, **grouping)
+    if not body:
+        print(
+            f"changelogforge: no user-facing changes in this range, {path} was not changed",
+            file=sys.stderr,
+        )
+        return 0
+
+    try:
+        existing = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        print(f"changelogforge: cannot read {path}: {exc}", file=sys.stderr)
+        return 1
+
+    updated = set_unreleased(existing, body=body)
 
     if args.dry_run:
         sys.stdout.write(updated)

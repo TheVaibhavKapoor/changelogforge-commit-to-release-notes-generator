@@ -69,6 +69,7 @@ The output above is a real run of the command on a test repository.
 | `--release-version VERSION` | heading version for `--changelog` (default: the `--to` ref) |
 | `--date YYYY-MM-DD` | release date for the `--changelog` heading (default: today, UTC) |
 | `--dry-run` | with `--changelog`: print the result and write nothing |
+| `--unreleased` | with `--changelog`: rewrite the `[Unreleased]` section from the newest tag to `--to` instead of adding a release |
 
 `REF` is anything git resolves, so `v1.0.0`, `HEAD`, `main~3` or a SHA all work.
 `--to` defaults to `HEAD`, so `changelogforge generate` writes the notes for
@@ -264,6 +265,49 @@ All notable changes.
 - A range with no user-facing changes leaves the file untouched and exits 0.
   An empty or missing `# Changelog` title is added when needed; the file must
   already exist (otherwise the run exits 2 and says so).
+
+### Keeping `[Unreleased]` in sync
+
+```bash
+$ changelogforge generate --changelog CHANGELOG.md --unreleased
+```
+
+That rewrites the body of the `[Unreleased]` section from the newest tag to
+`HEAD`, and adds the section above the newest release if the file has none.
+This is a real run on a scratch repository whose section held a stale note:
+
+```markdown
+# Changelog
+
+## [Unreleased]
+
+### Features
+
+- **api**: add health endpoint (0947796)
+
+### Bug Fixes
+
+- keep empty repos working (#14) (1e86bcf)
+
+## [v1.0.0] - 2026-01-05
+
+### Features
+
+- first release
+```
+
+- Running it again on the same history leaves the file byte-identical, so it is
+  safe in a CI job or a pre-commit hook.
+- Only the `[Unreleased]` body is replaced. Every other section is untouched,
+  and nested `###` subsections under it are replaced rather than appended, so
+  the section cannot grow duplicates.
+- The heading keeps the spelling the file already uses (`## Unreleased` stays
+  as it is); a file with no section gets `## [Unreleased]` above its newest
+  release, and a file with no title gets `# Changelog`. CRLF files stay CRLF.
+- `--release-version` and `--date` are refused here (there is no heading date),
+  and `--unreleased` without `--changelog` exits 2.
+- `--dry-run` prints the whole file and writes nothing; a range with no
+  user-facing changes leaves the file alone and says so on stderr.
 
 ### Exit codes
 

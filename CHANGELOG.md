@@ -27,6 +27,10 @@
   notes for everything since the newest tag.
 - `changelogforge check --json` prints the problems as one JSON document on
   stdout with nothing on stderr, and keeps the 1/0 exit codes.
+- `generate --changelog FILE --unreleased` rewrites the body of the
+  `[Unreleased]` section from the newest tag to `--to`, adding the section when
+  the file has none; a second run leaves the file byte-identical, and a range
+  with nothing to report leaves the file alone.
 
 ### Fixed
 

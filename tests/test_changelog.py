@@ -1,6 +1,6 @@
 import pytest
 
-from changelogforge.changelog import ChangelogError, insert_release
+from changelogforge.changelog import ChangelogError, insert_release, set_unreleased
 
 EXISTING = """# Changelog
 
@@ -115,3 +115,51 @@ def test_unreleased_as_the_only_section_gets_the_release_after_it():
     assert "- wip" in result
     assert result.endswith("\n")
     assert not result.endswith("\n\n")
+
+
+def test_set_unreleased_replaces_the_body_of_an_existing_section():
+    result = set_unreleased(UNRELEASED, body="### Features\n\n- newer work\n")
+    assert "## [Unreleased]" in result
+    assert "- newer work" in result
+    assert "- work in progress" not in result
+    assert result.index("## [Unreleased]") < result.index("## [v1.0.0] - 2026-01-02")
+    assert "- first release" in result
+
+
+def test_set_unreleased_is_idempotent():
+    once = set_unreleased(UNRELEASED, body="### Features\n\n- newer work\n")
+    twice = set_unreleased(once, body="### Features\n\n- newer work\n")
+    assert once == twice
+
+
+def test_set_unreleased_creates_the_section_above_the_newest_release():
+    text = "# Changelog\n\n## [v1.0.0] - 2026-01-02\n\n- first release\n"
+    result = set_unreleased(text, body="### Fixes\n\n- a fix\n")
+    assert result.startswith("# Changelog\n\n## [Unreleased]")
+    assert result.index("## [Unreleased]") < result.index("## [v1.0.0] - 2026-01-02")
+    assert "- first release" in result
+
+
+def test_set_unreleased_replaces_subsections_not_appends_them():
+    text = (
+        "# Changelog\n\n## [Unreleased]\n\n### Features\n\n- old feature\n\n"
+        "### Fixes\n\n- old fix\n\n## [v1.0.0] - 2026-01-02\n\n- first release\n"
+    )
+    result = set_unreleased(text, body="### Fixes\n\n- new fix\n")
+    assert "- old feature" not in result
+    assert "- old fix" not in result
+    assert result.count("### Fixes") == 1
+    assert "- first release" in result
+
+
+def test_set_unreleased_keeps_crlf_line_endings():
+    text = "# Changelog\r\n\r\n## [Unreleased]\r\n\r\n- wip\r\n"
+    result = set_unreleased(text, body="### Features\n\n- newer\n")
+    assert "\r\n" in result
+    assert "\n" not in result.replace("\r\n", "")
+
+
+def test_set_unreleased_gives_an_empty_file_a_title():
+    result = set_unreleased("", body="### Features\n\n- newer\n")
+    assert result.startswith("# Changelog\n\n## [Unreleased]")
+    assert result.endswith("\n")

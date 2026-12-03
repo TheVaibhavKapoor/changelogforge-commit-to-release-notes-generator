@@ -24,6 +24,8 @@ In scope now:
   types and `repo_url`; `changelogforge check` lists commits with no known type.
 - Inserting a release into an existing `CHANGELOG.md` (`--changelog`), refusing
   versions already listed, with `--dry-run`.
+- Refreshing the `[Unreleased]` section in that file from the newest tag to
+  `--to` (`--unreleased`), idempotently.
 - Picking the start ref from the newest tag before `--to` when `--from` is
   omitted, and reporting an ambiguous or missing tag instead of guessing.
 - Documented exit codes: 0 ok, 1 write failure or check problems, 2 bad
@@ -33,8 +35,8 @@ Out of scope for now:
 
 - Any AI/LLM rewriting of commit messages and any paid API.
 - GitHub API lookups, compare-view links, publishing to PyPI.
-- Rewriting or reordering existing changelog sections; keeping an
-  `[Unreleased]` section in sync.
+- Rewriting or reordering existing changelog sections. Only the body of the
+  `[Unreleased]` section is rewritten; every other section is left as it is.
 
 ## Architecture
 
@@ -127,3 +129,21 @@ Goal: the two most common invocations work without flags, and CI can parse
 
 Acceptance: `changelogforge generate` in a tagged repo prints notes for HEAD,
 and `changelogforge check --from v1.0.0 --json | jq .problem_count` works.
+
+## Phase 5: Keeping `[Unreleased]` in sync
+
+Goal: a CI job can refresh the unreleased section on every push without
+producing a diff it did not mean to.
+
+- [x] `generate --changelog FILE --unreleased` rewrites the body of the
+      `[Unreleased]` section from the newest tag (or `--from`) to `--to`.
+- [x] Running it twice on the same history leaves the file byte-identical.
+- [x] A file without the section gets one above its newest release; CRLF files
+      stay CRLF; nested `###` subsections are replaced, not appended.
+- [x] `--release-version` and `--date` are refused with `--unreleased`, and
+      `--unreleased` without `--changelog` exits 2.
+- [x] A range with no user-facing changes leaves the file untouched and says so
+      on stderr.
+
+Acceptance: `changelogforge generate --changelog CHANGELOG.md --unreleased` in
+a tagged repo fills the section, and a second run changes nothing.
