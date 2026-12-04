@@ -19,8 +19,10 @@ state. Until the branch is pushed, GitHub still shows PR #2 at `34d8c52`.
 - 2026-12-02: `\x1f` data-loss bug in a commit message — `5854944`.
 - 2026-12-03: Phase 5, the `[Unreleased]` section — `bb6ecde`.
 - 2026-12-04 (this shift): Phase 6, changelog files from another platform —
-  `4613edb`, **local only**. Branch `feat/changelog-file-maintenance`, now
-  12 commits ahead of `origin/feat/offline-changelog-cli`.
+  `4613edb`, plus `0a9db41` (handoff) and `0111bc4` (merged the duplicate
+  `### Fixed` section under `[Unreleased]`), **local only**. Branch
+  `feat/changelog-file-maintenance`, now 15 commits ahead of
+  `origin/feat/offline-changelog-cli` and 10 ahead of where PR #2 last saw it.
 
 ## What Phase 6 is
 
@@ -126,8 +128,8 @@ Nothing half-written. `git status -s` is clean at `4613edb`.
 ## Next
 
 1. Push `feat/changelog-file-maintenance` (needs a person: approval). That adds
-   12 commits, `e638925` .. `4613edb`, to PR #2 and lets CI run on Python
-   3.10/3.12/3.13.
+   10 commits, `e638925` .. `0111bc4` (15 ahead of `feat/offline-changelog-cli`),
+   to PR #2 and lets CI run on Python 3.10/3.12/3.13.
 2. Then: PR #1 review, PR #2 review, merge order — reviewer's job.
 3. Next code item, unverified and so not fixed: duplicate detection matches
    `## [1.1.0]` and `## v1.1.0` but not a heading with a trailing comparison
