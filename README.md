@@ -327,7 +327,11 @@ Errors go to stderr; stdout stays empty so the output can be piped.
   "No changes" unless `--include-merges` is passed.
 - It only inserts into a `CHANGELOG.md`: existing sections are never
   reordered, merged or rewritten, and the file must already exist. There is no
-  `--unreleased` mode and no link to compare-view diffs.
+  link to compare-view diffs.
+- The changelog is read as UTF-8. A file that is not valid UTF-8 is refused
+  with exit 1 and left untouched, and a leading UTF-8 BOM is kept as it was.
+- A file whose title is followed by an intro paragraph keeps that paragraph
+  with the title; the new section goes below it, never between the two.
 - Control characters (`\x00`–`\x1f`) other than tab and newline are stripped
   from a commit message before rendering, so a message that contains one cannot
   break the reader or the markdown output. A control character sitting between

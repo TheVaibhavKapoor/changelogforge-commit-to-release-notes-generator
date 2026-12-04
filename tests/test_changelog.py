@@ -163,3 +163,11 @@ def test_set_unreleased_gives_an_empty_file_a_title():
     result = set_unreleased("", body="### Features\n\n- newer\n")
     assert result.startswith("# Changelog\n\n## [Unreleased]")
     assert result.endswith("\n")
+
+
+def test_release_goes_below_the_title_intro_when_there_are_no_releases():
+    text = "# Changelog\n\nAll notable changes are recorded here.\n"
+    result = insert_release(text, version="v1.1.0", date="2026-02-03", body=BODY)
+    assert result.startswith(
+        "# Changelog\n\nAll notable changes are recorded here.\n\n## [v1.1.0] - 2026-02-03"
+    )

@@ -285,6 +285,35 @@ def _release_option_problem(args: argparse.Namespace) -> str | None:
     return None
 
 
+BOM = b"\xef\xbb\xbf"
+
+
+class ChangelogFileError(Exception):
+    """Raised when CHANGELOG.md cannot be read as UTF-8 text."""
+
+
+def _read_changelog_file(path: Path) -> tuple[str, bool]:
+    """Read the changelog as text, keeping CRLF and noting a leading BOM."""
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise ChangelogFileError(f"cannot read {path}: {exc}") from exc
+    has_bom = data.startswith(BOM)
+    try:
+        text = data[len(BOM):].decode("utf-8") if has_bom else data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ChangelogFileError(
+            f"cannot read {path}: it is not valid UTF-8 ({exc.reason} at byte {exc.start}); "
+            "save it as UTF-8 and retry"
+        ) from exc
+    return text, has_bom
+
+
+def _write_changelog_file(path: Path, text: str, *, bom: bool) -> None:
+    """Write the text back byte for byte, restoring a BOM if the file had one."""
+    path.write_bytes((BOM if bom else b"") + text.encode("utf-8"))
+
+
 def _write_changelog(
     *,
     args: argparse.Namespace,
@@ -304,9 +333,9 @@ def _write_changelog(
         return 0
 
     try:
-        existing = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        print(f"changelogforge: cannot read {path}: {exc}", file=sys.stderr)
+        existing, has_bom = _read_changelog_file(path)
+    except ChangelogFileError as exc:
+        print(f"changelogforge: {exc}", file=sys.stderr)
         return 1
 
     try:
@@ -323,7 +352,7 @@ def _write_changelog(
         return 0
 
     try:
-        path.write_text(updated, encoding="utf-8")
+        _write_changelog_file(path, updated, bom=has_bom)
     except OSError as exc:
         print(f"changelogforge: cannot write {path}: {exc}", file=sys.stderr)
         return 1
@@ -347,9 +376,9 @@ def _write_unreleased(
         return 0
 
     try:
-        existing = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        print(f"changelogforge: cannot read {path}: {exc}", file=sys.stderr)
+        existing, has_bom = _read_changelog_file(path)
+    except ChangelogFileError as exc:
+        print(f"changelogforge: {exc}", file=sys.stderr)
         return 1
 
     updated = set_unreleased(existing, body=body)
@@ -360,7 +389,7 @@ def _write_unreleased(
         return 0
 
     try:
-        path.write_text(updated, encoding="utf-8")
+        _write_changelog_file(path, updated, bom=has_bom)
     except OSError as exc:
         print(f"changelogforge: cannot write {path}: {exc}", file=sys.stderr)
         return 1

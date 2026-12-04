@@ -147,3 +147,21 @@ producing a diff it did not mean to.
 
 Acceptance: `changelogforge generate --changelog CHANGELOG.md --unreleased` in
 a tagged repo fills the section, and a second run changes nothing.
+
+## Phase 6: Changelog files that were written on another platform
+
+Goal: a `CHANGELOG.md` from a Windows or BOM-editing machine survives a run
+unchanged apart from the new section.
+
+- [x] A CRLF file stays CRLF; the file is read and written as bytes instead of
+      through universal-newline translation.
+- [x] A file that is not valid UTF-8 exits 1 with one stderr line naming the
+      file and the byte, and is left byte-identical instead of a traceback.
+- [x] A leading UTF-8 BOM is kept, and no longer hides the title from
+      `--unreleased`.
+- [x] A title followed by an intro paragraph keeps the paragraph with the
+      title; release and `[Unreleased]` sections go below it.
+
+Acceptance: `changelogforge generate --changelog CHANGELOG.md --release-version
+v1.1.0` on a BOM + CRLF file leaves every original byte intact and adds the
+release below the intro; a Latin-1 file is refused without being touched.

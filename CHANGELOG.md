@@ -38,6 +38,17 @@
   the remaining fields out of place; the whole message is read as one field and
   split into subject and body after cleaning. A control character between two
   words now reads as a space instead of joining them.
+- `--changelog` keeps a CRLF file as CRLF: the file is now read and written as
+  bytes instead of through universal-newline translation, which used to rewrite
+  every line ending to LF.
+- A `CHANGELOG.md` that is not valid UTF-8 no longer ends in a traceback: it is
+  refused with one line on stderr naming the file and the byte, exit 1, and the
+  file is left byte-identical.
+- A leading UTF-8 BOM no longer hides the title, which made `--unreleased`
+  insert the section above `# Changelog`; the BOM is kept at the start of the
+  file.
+- A title followed by an intro paragraph keeps that paragraph with the title,
+  so a release or `[Unreleased]` section is no longer written between them.
 
 ### Fixed
 

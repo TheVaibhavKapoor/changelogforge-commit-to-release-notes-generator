@@ -42,6 +42,10 @@ def _insert_index(lines: list[str]) -> int:
             below = index + 1
             while below < len(lines) and not lines[below].strip():
                 below += 1
+            if below < len(lines) and not lines[below].startswith("#"):
+                # The title's intro paragraph belongs with the title.
+                while below < len(lines) and lines[below].strip():
+                    below += 1
             return below
     return 0
 

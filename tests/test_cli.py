@@ -667,3 +667,56 @@ def test_unreleased_with_nothing_since_the_tag_leaves_the_file_alone(repo, tmp_p
     assert code == 0
     assert "no user-facing changes" in captured.err
     assert target.read_bytes() == before
+
+
+def test_changelog_keeps_crlf_line_endings_in_a_real_run(release_repo, tmp_path):
+    target = tmp_path / "CHANGELOG.md"
+    target.write_bytes(
+        b"# Changelog\r\n\r\n## [v1.0.0] - 2026-01-02\r\n\r\n### Features\r\n\r\n- first release\r\n"
+    )
+    code = generate_into_changelog(release_repo, target, "--date", "2026-02-03")
+    data = target.read_bytes()
+    assert code == 0
+    assert b"## [v1.1.0] - 2026-02-03\r\n" in data
+    assert b"\n" not in data.replace(b"\r\n", b"")
+
+
+def test_changelog_that_is_not_utf8_exits_one_and_is_left_alone(
+    release_repo, tmp_path, capsys
+):
+    target = tmp_path / "CHANGELOG.md"
+    before = b"# Changelog\n\n## [v1.0.0] - 2026-01-02\n\n### Features\n\n- caf\xe9 release\n"
+    target.write_bytes(before)
+    code = generate_into_changelog(release_repo, target, "--date", "2026-02-03")
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "UTF-8" in err
+    assert str(target) in err
+    assert "Traceback" not in err
+    assert target.read_bytes() == before
+
+
+def test_unreleased_stays_below_a_title_and_its_intro(repo, tmp_path):
+    commit(repo, "feat: first")
+    run_git(repo, "tag", "v1.0.0")
+    commit(repo, "fix: after the tag")
+    target = tmp_path / "CHANGELOG.md"
+    target.write_bytes(b"# Changelog\n\nAll notable changes here.\n")
+    code = run(["generate", "--repo", str(repo), "--changelog", str(target), "--unreleased"])
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert text.startswith("# Changelog\n\nAll notable changes here.\n\n## [Unreleased]\n")
+    assert "after the tag" in text
+
+
+def test_unreleased_keeps_a_leading_bom(repo, tmp_path):
+    commit(repo, "feat: first")
+    run_git(repo, "tag", "v1.0.0")
+    commit(repo, "fix: after the tag")
+    target = tmp_path / "CHANGELOG.md"
+    target.write_bytes(b"\xef\xbb\xbf# Changelog\r\n\r\nAll notable changes here.\r\n")
+    code = run(["generate", "--repo", str(repo), "--changelog", str(target), "--unreleased"])
+    data = target.read_bytes()
+    assert code == 0
+    assert data.startswith(b"\xef\xbb\xbf# Changelog\r\n\r\nAll notable changes here.\r\n")
+    assert data.index(b"## [Unreleased]") < data.index(b"after the tag")
