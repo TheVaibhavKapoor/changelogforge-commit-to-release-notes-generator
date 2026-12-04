@@ -47,11 +47,8 @@
 - A leading UTF-8 BOM no longer hides the title, which made `--unreleased`
   insert the section above `# Changelog`; the BOM is kept at the start of the
   file.
-- A title followed by an intro paragraph keeps that paragraph with the title,
-  so a release or `[Unreleased]` section is no longer written between them.
-
-### Fixed
-
 - A commit message containing a field or record separator (`\x1f`, NUL) no
   longer aborts the run: control characters are stripped from the subject and
-  body, and only the body is split off with the remaining separator.
+  body, and only the body is split off with the remaining separator. A title
+  followed by an intro paragraph keeps that paragraph with the title, so a
+  release or `[Unreleased]` section is no longer written between them.
