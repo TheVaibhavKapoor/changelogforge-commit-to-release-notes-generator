@@ -14,151 +14,142 @@ state. Until the branch is pushed, GitHub still shows PR #2 at `34d8c52`.
 - 2026-11-28: Phase 1 (offline CLI over a tag range) — PR #1, open.
 - 2026-11-29: `_clean` test + README Limits note — `e538223` on PR #1.
 - 2026-11-30: Phase 3 (`--changelog`, duplicate refusal, `--dry-run`,
-  previous-tag discovery) — PR #2, open; leading `## [Unreleased]` fix —
-  `e638925`, `47b0d90`.
+  previous-tag discovery) — PR #2, open; leading `## [Unreleased]` fix.
 - 2026-12-01: Phase 4 — `--to` defaults to `HEAD`, `check --json` — `29e3832`.
 - 2026-12-02: `\x1f` data-loss bug in a commit message — `5854944`.
-- 2026-12-03 (this shift): Phase 5, the `[Unreleased]` section —
-  `bb6ecde`, **local only**:
+- 2026-12-03: Phase 5, the `[Unreleased]` section — `bb6ecde`.
+- 2026-12-04 (this shift): Phase 6, changelog files from another platform —
+  `4613edb`, **local only**. Branch `feat/changelog-file-maintenance`, now
+  12 commits ahead of `origin/feat/offline-changelog-cli`.
 
-  ```text
-  bb6ecde feat(cli): refresh the Unreleased section with --unreleased
-   CHANGELOG.md                |   4 ++
-   README.md                   |  44 +++++++++++++++
-   changelogforge/changelog.py |  61 +++++++++++++++++++++
-   changelogforge/cli.py       |  67 +++++++++++++++++++++-
-   docs/PLAN.md                |  24 +++++++-
-   tests/test_changelog.py     |  50 ++++++++++++++++-
-   tests/test_cli.py           | 131 ++++++++++++++++++++++++++++++++++++++++++++
-   7 files changed, 376 insertions(+), 5 deletions(-)
-  ```
+## What Phase 6 is
 
-## What Phase 5 is
+Three real defects in the `--changelog` path, all found by running the CLI on
+files a person would actually have:
 
-`changelogforge generate --changelog FILE --unreleased` rewrites the body of
-the `[Unreleased]` section from the newest tag (or `--from`) to `--to`
-(default `HEAD`). New pure function `set_unreleased()` in
-`changelogforge/changelog.py`; the CLI branch is `_write_unreleased()`.
+1. **CRLF was silently rewritten to LF.** The CLI used `Path.read_text()`,
+   which translates `\r\n` to `\n` on read, so `insert_release()` never saw a
+   single `\r` and the README promise "CRLF files stay CRLF" was false in a
+   real run. The file is now read and written as bytes (`_read_changelog_file`,
+   `_write_changelog_file` in `changelogforge/cli.py`).
+2. **A non-UTF-8 changelog crashed with a traceback.** `read_text()` raises
+   `UnicodeDecodeError`, which is a `ValueError` and was not caught, so a
+   Latin-1 file printed a Python stack trace. It now prints one line and exits
+   1, and the file is left byte-identical:
+   `changelogforge: cannot read FILE: it is not valid UTF-8 (invalid continuation byte at byte 44); save it as UTF-8 and retry`
+3. **A leading UTF-8 BOM hid the title.** `\ufeff# Changelog` does not start
+   with `"# "`, so `_insert_index()` fell through to index 0 and
+   `--unreleased` wrote `## [Unreleased]` *above* the document title. The BOM
+   is now stripped for matching and written back at the start of the file.
 
-- Idempotent: a second run on the same history leaves the file byte-identical,
-  so it is safe in CI or a pre-commit hook.
-- A file with no `[Unreleased]` section gets one above its newest release; a
-  file with no title gets `# Changelog`; CRLF files stay CRLF.
-- Draft `###` subsections under the section are replaced, not appended.
-- The heading keeps the file's own spelling (`## Unreleased` is not renamed).
-- `--release-version` / `--date` are refused with `--unreleased` (exit 2, no
-  heading date to write), and `--unreleased` without `--changelog` exits 2.
-- A range with no user-facing changes leaves the file untouched and prints
-  `changelogforge: no user-facing changes in this range, FILE was not changed`
-  on stderr, exit 0.
-- `--dry-run` prints the whole updated file on stdout, writes nothing.
+Plus one smaller one in the same code path: a title followed by an intro
+paragraph (`# Changelog` / blank / `All notable changes here.`) got a release
+or `[Unreleased]` section wedged between the two. `_insert_index()` in
+`changelogforge/changelog.py` now keeps the title's first paragraph with the
+title.
 
 ## Proof
 
-Red first, before either implementation existed:
+Red first, 5 new tests, against the unfixed code:
 
 ```text
-$ python3 -m pytest -q
-E   ImportError: cannot import name 'set_unreleased' from 'changelogforge.changelog'
-ERROR tests/test_changelog.py
+$ python3 -m pytest tests/test_cli.py tests/test_changelog.py -o addopts="" -q \
+    -k "crlf or utf8 or intro or bom or below_the_title"
+E  AssertionError: assert False = <built-in method startswith of bytes object>(b'\xef\xbb\xbf# Changelog\r\n...')
+E  AssertionError: assert False  # result.startswith("# Changelog\n\nAll notable ...")
 ```
 
-Green after:
+Green after, whole suite:
 
 ```text
-$ python3 -m pytest -o addopts="" -q          # in this workspace and in /tmp/cfn
-128 passed in 1.59s
+$ python3 -m pytest -o addopts="" -q
+133 passed in 1.67s
 ```
 
-New tests (13): 6 in `tests/test_changelog.py` (replace body, idempotent,
-create above newest release, replace subsections, CRLF, empty file gets a
-title) and 7 in `tests/test_cli.py` (rewrite from newest tag, byte-identical
-second run, `--dry-run`, needs `--changelog`, refuses `--release-version`,
-refuses `--date`, nothing to report leaves the file alone).
+Five new tests: `test_changelog_keeps_crlf_line_endings_in_a_real_run`,
+`test_changelog_that_is_not_utf8_exits_one_and_is_left_alone`,
+`test_unreleased_stays_below_a_title_and_its_intro`,
+`test_unreleased_keeps_a_leading_bom` (all `tests/test_cli.py`, real repo and
+real file), and `test_release_goes_below_the_title_intro_when_there_are_no_releases`
+(`tests/test_changelog.py`).
 
-Real run on a scratch repo (`v1.0.0`, then `feat(api): add health endpoint`,
-`fix: keep empty repos working (#14)`), whose `CHANGELOG.md` held a stale
-`- old note`:
+Real run on a BOM + CRLF file (`v1.0.0` tagged, then `fix: second`), release
+first and then `--unreleased`:
 
 ```text
-$ python3 -m changelogforge generate --repo $work --changelog $work/CHANGELOG.md --unreleased
-$ cat $work/CHANGELOG.md
-# Changelog
-
-## [Unreleased]
-
-### Features
-
-- **api**: add health endpoint (0947796)
-
-### Bug Fixes
-
-- keep empty repos working (#14) (1e86bcf)
-
-## [v1.0.0] - 2026-01-05
-
-### Features
-
-- first release
-
-$ md5sum $work/CHANGELOG.md   # second run
-21c58a4730ac3b77b0067cd1c729a25c  CHANGELOG.md
-$ md5sum $work/CHANGELOG.md   # third run
-21c58a4730ac3b77b0067cd1c729a25c  CHANGELOG.md
+$ python3 -m changelogforge generate --repo $work --to HEAD \
+    --changelog $work/CHANGELOG.md --release-version v1.1.0 --date 2026-02-03
+release_exit=0
+$ python3 -m changelogforge generate --repo $work --to HEAD \
+    --changelog $work/CHANGELOG.md --unreleased
+unreleased_exit=0
+$ head -c 90 CHANGELOG.md | od -c | head -4
+0000000 357 273 277   #       C   h   a   n   g   e   l   o   g  \r  \n
+0000020  \r  \n   A   l   l       n   o   t   a   b   l   e       c   h
+0000040  a   n   g   e   s       h   e   r   e   .  \r  \n  \r  \n   #
+0000060  #       [   U   n   r   e   l   e   a   s   e   d   ]  \r  \n
 ```
 
-Refusals, verbatim:
+BOM kept, every `\r\n` kept, intro kept with the title, section below it.
+A Latin-1 file, same repo:
 
 ```text
-$ changelogforge generate --repo $work --changelog $work/CHANGELOG.md --unreleased --release-version v2.0.0
-changelogforge: --release-version cannot be combined with --unreleased; it has no heading or date
-exit=2
-$ changelogforge generate --repo $work --unreleased
-changelogforge: --unreleased only applies with --changelog
-exit=2
+$ python3 -m changelogforge generate --repo $work --to HEAD \
+    --changelog $work/l1.md --release-version v1.1.0 --date 2026-02-03
+changelogforge: cannot read /tmp/.../l1.md: it is not valid UTF-8 (invalid continuation byte at byte 44); save it as UTF-8 and retry
+latin1_exit=1
+file_untouched=yes
 ```
 
 Packed install this shift (fresh venv, `pip install` of the tree):
 
 ```text
-$ /tmp/.../venv/bin/changelogforge --help
+$ .../venv/bin/changelogforge --help
 usage: changelogforge [-h] [--version] command ...
-$ /tmp/.../venv/bin/changelogforge generate --repo $work --changelog $work/CHANGELOG.md --unreleased --dry-run
-... ## [v1.0.0] - 2026-01-05 ...
-exit=0
+help_exit=0
+$ .../venv/bin/changelogforge generate --repo $work --changelog $work/CHANGELOG.md \
+    --release-version v1.1.0 --date 2026-02-03 --dry-run
+# Changelog
+
+## [v1.1.0] - 2026-02-03
+changelogforge: dry run, /tmp/.../CHANGELOG.md was not written
+dry_exit=0
+dry_file_untouched=yes
+$ .../venv/bin/changelogforge generate ...   # without --dry-run
+write_exit=0
 ```
 
 ## In progress
 
-Nothing half-written. Tree matches `bb6ecde`; `git status -s` is clean and the
-branch is `ahead 11` of `origin/feat/offline-changelog-cli`.
+Nothing half-written. `git status -s` is clean at `4613edb`.
 
 ## Next
 
 1. Push `feat/changelog-file-maintenance` (needs a person: approval). That adds
-   `e638925`, `47b0d90`, `29e3832`, `5854944`, `bb6ecde` to PR #2 and lets CI
-   run on Python 3.10/3.12/3.13.
+   12 commits, `e638925` .. `4613edb`, to PR #2 and lets CI run on Python
+   3.10/3.12/3.13.
 2. Then: PR #1 review, PR #2 review, merge order — reviewer's job.
-3. After merge, the next useful item: `CHANGELOG.md` has two separate
-   `### Fixed` subsections in `[Unreleased]` (lines 31 and 38 before this
-   shift) — merge them when the file is next edited, so the tool's own output
-   stays one subsection per type.
-4. Open question from PR #2 review, still unchecked: duplicate detection
-   matches `## [1.1.0]` and `## v1.1.0` but not a heading with a trailing
-   comparison link. Verify against a real file before calling it a bug.
+3. Next code item, unverified and so not fixed: duplicate detection matches
+   `## [1.1.0]` and `## v1.1.0` but not a heading with a trailing comparison
+   link such as `## [1.1.0] - 2026-02-03 ([diff](...))`. Check against a real
+   file before calling it a bug.
+4. Candidate after that: `--changelog` on a file whose release headings are
+   `#1.0.0`-style (no space after `##`) — `_insert_index` looks for `"## "` and
+   `_HEADING` allows `##\s+`; pick one spelling and document it. Not a bug in
+   any file this tool writes, so it stays a question until someone hits it.
 
 ## Decisions
 
-- `--unreleased` is a flag on `generate`, not a new subcommand: it is the same
-  computation with a different destination.
-- The section body is **replaced**, never merged, because that is the only way
-  to make a second run byte-identical; the file's older releases are never
-  touched.
-- No `--json` here: `--json` with `--changelog` was already refused in Phase 3,
-  and the output is a file, not a report.
-- Empty range returns 0 and leaves the file alone rather than emptying the
-  section: deleting a person's draft notes is worse than a stale note.
-- One commit this shift (`bb6ecde`), well under the 8/day limit.
+- Read and write the changelog as bytes, not with `read_text()`/`write_text()`:
+  that is the only way to keep CRLF and a BOM exactly as the file had them, and
+  it makes the decode failure an explicit, catchable point.
+- A leading BOM is preserved rather than dropped: the tool only adds a section,
+  so every byte of the original file stays where the author put it.
+- The intro paragraph of a titled file belongs to the title; new sections go
+  after it, never between title and description.
+- Invalid UTF-8 is exit 1 (a file problem, like "cannot be written"), not 2
+  (a usage problem): the command line was fine, the input file was not.
+- One commit this shift (`4613edb`), well under the 8/day limit.
 
 ## Needs you
 
