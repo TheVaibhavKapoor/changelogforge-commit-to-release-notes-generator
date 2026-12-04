@@ -123,13 +123,13 @@ write_exit=0
 
 ## In progress
 
-Nothing half-written. `git status -s` is clean at `4613edb`.
+Nothing half-written. `git status -s` is clean at `dcbca5b`.
 
 ## Next
 
 1. Push `feat/changelog-file-maintenance` (needs a person: approval). That adds
-   10 commits, `e638925` .. `0111bc4` (15 ahead of `feat/offline-changelog-cli`),
-   to PR #2 and lets CI run on Python 3.10/3.12/3.13.
+   the commits `e638925` .. `dcbca5b` to PR #2 and lets CI run on Python
+   3.10/3.12/3.13.
 2. Then: PR #1 review, PR #2 review, merge order — reviewer's job.
 3. Next code item, unverified and so not fixed: duplicate detection matches
    `## [1.1.0]` and `## v1.1.0` but not a heading with a trailing comparison
@@ -151,7 +151,8 @@ Nothing half-written. `git status -s` is clean at `4613edb`.
   after it, never between title and description.
 - Invalid UTF-8 is exit 1 (a file problem, like "cannot be written"), not 2
   (a usage problem): the command line was fine, the input file was not.
-- One commit this shift (`4613edb`), well under the 8/day limit.
+- Six commits this shift: one code fix (`4613edb`) and five docs/handoff
+  commits, well under the 8/day limit.
 
 ## Needs you
 
