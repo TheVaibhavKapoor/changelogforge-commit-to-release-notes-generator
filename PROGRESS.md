@@ -21,8 +21,8 @@ state. Until the branch is pushed, GitHub still shows PR #2 at `34d8c52`.
 - 2026-12-04 (this shift): Phase 6, changelog files from another platform —
   `4613edb`, plus `0a9db41` (handoff) and `0111bc4` (merged the duplicate
   `### Fixed` section under `[Unreleased]`), **local only**. Branch
-  `feat/changelog-file-maintenance`, now 15 commits ahead of
-  `origin/feat/offline-changelog-cli` and 10 ahead of where PR #2 last saw it.
+  `feat/changelog-file-maintenance`, which carries every commit since
+  `e638925` and is not yet on GitHub.
 
 ## What Phase 6 is
 
