@@ -1,162 +1,122 @@
-# PROGRESS
+# PROGRESS — changelogforge builder shift, 2026-12-05
 
-Handoff log for the changelogforge builder shifts. Repository:
-`TheVaibhavKapoor/changelogforge-commit-to-release-notes-generator`.
-The builder never merges; PRs wait for the changelogforge daily reviewer.
+## Done this shift
 
-**Push is refused for this shift** (the approval gate cannot be answered while
-the routine runs). Everything below is committed in the local clone
-`/tmp/cfn`; the copy of the same files in this workspace is the reviewable
-state. Until the branch is pushed, GitHub still shows PR #2 at `34d8c52`.
+Fixed a real duplicate-release bug in the `--changelog` path, found from the open
+item at the end of the 2026-12-04 handoff (a heading with a trailing compare
+link was not recognised).
 
-## Done
+Changed files (full diff below, since this repeat-run workspace is the reviewable tree):
 
-- 2026-11-28: Phase 1 (offline CLI over a tag range) — PR #1, open.
-- 2026-11-29: `_clean` test + README Limits note — `e538223` on PR #1.
-- 2026-11-30: Phase 3 (`--changelog`, duplicate refusal, `--dry-run`,
-  previous-tag discovery) — PR #2, open; leading `## [Unreleased]` fix.
-- 2026-12-01: Phase 4 — `--to` defaults to `HEAD`, `check --json` — `29e3832`.
-- 2026-12-02: `\x1f` data-loss bug in a commit message — `5854944`.
-- 2026-12-03: Phase 5, the `[Unreleased]` section — `bb6ecde`.
-- 2026-12-04 (this shift): Phase 6, changelog files from another platform —
-  `4613edb`, plus `0a9db41` (handoff) and `0111bc4` (merged the duplicate
-  `### Fixed` section under `[Unreleased]`), **local only**. Branch
-  `feat/changelog-file-maintenance`, which carries every commit since
-  `e638925` and is not yet on GitHub.
-
-## What Phase 6 is
-
-Three real defects in the `--changelog` path, all found by running the CLI on
-files a person would actually have:
-
-1. **CRLF was silently rewritten to LF.** The CLI used `Path.read_text()`,
-   which translates `\r\n` to `\n` on read, so `insert_release()` never saw a
-   single `\r` and the README promise "CRLF files stay CRLF" was false in a
-   real run. The file is now read and written as bytes (`_read_changelog_file`,
-   `_write_changelog_file` in `changelogforge/cli.py`).
-2. **A non-UTF-8 changelog crashed with a traceback.** `read_text()` raises
-   `UnicodeDecodeError`, which is a `ValueError` and was not caught, so a
-   Latin-1 file printed a Python stack trace. It now prints one line and exits
-   1, and the file is left byte-identical:
-   `changelogforge: cannot read FILE: it is not valid UTF-8 (invalid continuation byte at byte 44); save it as UTF-8 and retry`
-3. **A leading UTF-8 BOM hid the title.** `\ufeff# Changelog` does not start
-   with `"# "`, so `_insert_index()` fell through to index 0 and
-   `--unreleased` wrote `## [Unreleased]` *above* the document title. The BOM
-   is now stripped for matching and written back at the start of the file.
-
-Plus one smaller one in the same code path: a title followed by an intro
-paragraph (`# Changelog` / blank / `All notable changes here.`) got a release
-or `[Unreleased]` section wedged between the two. `_insert_index()` in
-`changelogforge/changelog.py` now keeps the title's first paragraph with the
-title.
-
-## Proof
-
-Red first, 5 new tests, against the unfixed code:
-
-```text
-$ python3 -m pytest tests/test_cli.py tests/test_changelog.py -o addopts="" -q \
-    -k "crlf or utf8 or intro or bom or below_the_title"
-E  AssertionError: assert False = <built-in method startswith of bytes object>(b'\xef\xbb\xbf# Changelog\r\n...')
-E  AssertionError: assert False  # result.startswith("# Changelog\n\nAll notable ...")
+```
+diff --git a/changelogforge/changelog.py b/changelogforge/changelog.py
+-_HEADING = re.compile(r"^##\s+\[?([^\]]+?)\]?(?:\s+-\s+.*)?\s*$")
++_HEADING = re.compile(r"^##\s+(.+?)\s*$")
++
++def heading_version(line: str) -> str | None:
++    """The version a ``## `` release heading names, or ``None`` for another line.
++
++    Covers the headings changelog generators write: ``## [1.1.0]``,
++    ``## v1.1.0 - 2024-01-01``, ``## [1.1.0](compare-url) (2024-01-01)`` and
++    ``## 1.1.0 (2024-01-01)``. The version is the bracketed text when the
++    heading starts with a link, otherwise the first word up to a space,
++    parenthesis or link, so a trailing date or compare link cannot hide it.
++    """
++    match = _HEADING.match(line)
++    if not match:
++        return None
++    rest = match.group(1)
++    if rest.startswith("["):
++        end = rest.find("]")
++        if end > 1:
++            return rest[1:end].strip()
++    token = re.split(r"[\s(\[]", rest, maxsplit=1)[0]
++    return token.strip() or None
++
++def _is_unreleased(line: str) -> bool:
++    version = heading_version(line)
++    return version is not None and normalize_version(version).lower() == "unreleased"
 ```
 
-Green after, whole suite:
+and in `insert_release()` the duplicate loop now uses `heading_version(line)`
+instead of `_HEADING.match(line).group(1)`.
 
-```text
+`tests/test_changelog.py` gained 5 tests first (red on the old parser, 4 failed
+with `DID NOT RAISE ChangelogError`): four parametrized linked/dated headings that
+must be refused, and one that a different version is still inserted above a
+linked heading.
+
+Also updated: `README.md` (Limits bullet — which headings count as an existing
+release), `CHANGELOG.md` (Fixed entry), `docs/PLAN.md` (Phase 3 checked bullet).
+
+## Proof from this shift
+
+```
 $ python3 -m pytest -o addopts="" -q
-133 passed in 1.67s
+138 passed in 1.94s        # workspace
+138 passed in 1.83s        # /tmp/cfn clone
 ```
 
-Five new tests: `test_changelog_keeps_crlf_line_endings_in_a_real_run`,
-`test_changelog_that_is_not_utf8_exits_one_and_is_left_alone`,
-`test_unreleased_stays_below_a_title_and_its_intro`,
-`test_unreleased_keeps_a_leading_bom` (all `tests/test_cli.py`, real repo and
-real file), and `test_release_goes_below_the_title_intro_when_there_are_no_releases`
-(`tests/test_changelog.py`).
+Red before the fix: `Failed: DID NOT RAISE ChangelogError` for
+`## [1.0.0](compare-url) - date` and `## [1.0.0](url) (date)`.
 
-Real run on a BOM + CRLF file (`v1.0.0` tagged, then `fix: second`), release
-first and then `--unreleased`:
+Real run on a temporary repo with a tagged v1.0.0 and this changelog:
 
-```text
-$ python3 -m changelogforge generate --repo $work --to HEAD \
-    --changelog $work/CHANGELOG.md --release-version v1.1.0 --date 2026-02-03
-release_exit=0
-$ python3 -m changelogforge generate --repo $work --to HEAD \
-    --changelog $work/CHANGELOG.md --unreleased
-unreleased_exit=0
-$ head -c 90 CHANGELOG.md | od -c | head -4
-0000000 357 273 277   #       C   h   a   n   g   e   l   o   g  \r  \n
-0000020  \r  \n   A   l   l       n   o   t   a   b   l   e       c   h
-0000040  a   n   g   e   s       h   e   r   e   .  \r  \n  \r  \n   #
-0000060  #       [   U   n   r   e   l   e   a   s   e   d   ]  \r  \n
+```
+# Changelog
+
+## [1.0.0](https://github.com/o/r/compare/v0.9.0...v1.0.0) - 2026-01-02
+
+- old notes
 ```
 
-BOM kept, every `\r\n` kept, intro kept with the title, section below it.
-A Latin-1 file, same repo:
-
-```text
-$ python3 -m changelogforge generate --repo $work --to HEAD \
-    --changelog $work/l1.md --release-version v1.1.0 --date 2026-02-03
-changelogforge: cannot read /tmp/.../l1.md: it is not valid UTF-8 (invalid continuation byte at byte 44); save it as UTF-8 and retry
-latin1_exit=1
-file_untouched=yes
 ```
-
-Packed install this shift (fresh venv, `pip install` of the tree):
-
-```text
-$ .../venv/bin/changelogforge --help
-usage: changelogforge [-h] [--version] command ...
-help_exit=0
-$ .../venv/bin/changelogforge generate --repo $work --changelog $work/CHANGELOG.md \
-    --release-version v1.1.0 --date 2026-02-03 --dry-run
+$ changelogforge generate --repo . --release-version v1.0.0 --changelog CHANGELOG.md
+dup_exit=1
+changelogforge: version 1.0.0 already has a section at line 3; remove it first
+to regenerate it: .../CHANGELOG.md
+file untouched: yes
+$ changelogforge generate --to HEAD --release-version v1.1.0 --date 2026-02-03 --changelog CHANGELOG.md
+new_exit=0
 # Changelog
 
 ## [v1.1.0] - 2026-02-03
-changelogforge: dry run, /tmp/.../CHANGELOG.md was not written
-dry_exit=0
-dry_file_untouched=yes
-$ .../venv/bin/changelogforge generate ...   # without --dry-run
-write_exit=0
+
+### Bug Fixes
+
+- repair the thing (#12) (d9c8708)
+
+## [1.0.0](https://github.com/o/r/compare/v0.9.0...v1.0.0) - 2026-01-02
+
+- old notes
 ```
 
-## In progress
+## Commits
 
-Nothing half-written. `git status -s` is clean at `dcbca5b`.
+- `6225c7b` fix(changelog): read the version a release heading names — local in
+  `/tmp/cfn` on `feat/changelog-file-maintenance`.
+- plus a handoff commit for this file.
 
-## Next
+Author/committer only Vaibhav Kapoor <187436582+TheVaibhavKapoor@users.noreply.github.com>.
 
-1. Push `feat/changelog-file-maintenance` (needs a person: approval). That adds
-   the commits `e638925` .. `dcbca5b` to PR #2 and lets CI run on Python
-   3.10/3.12/3.13.
-2. Then: PR #1 review, PR #2 review, merge order — reviewer's job.
-3. Next code item, unverified and so not fixed: duplicate detection matches
-   `## [1.1.0]` and `## v1.1.0` but not a heading with a trailing comparison
-   link such as `## [1.1.0] - 2026-02-03 ([diff](...))`. Check against a real
-   file before calling it a bug.
-4. Candidate after that: `--changelog` on a file whose release headings are
-   `#1.0.0`-style (no space after `##`) — `_insert_index` looks for `"## "` and
-   `_HEADING` allows `##\s+`; pick one spelling and document it. Not a bug in
-   any file this tool writes, so it stays a question until someone hits it.
+## Not shipped
 
-## Decisions
+`git push origin feat/changelog-file-maintenance` was refused again this shift
+(approval gate). The branch in `/tmp/cfn` is now ahead of GitHub by 19 commits,
+including this fix; PR #1 (`feat/offline-changelog-cli`) and PR #2
+(`feat/changelog-file-maintenance`, stacked on #1) remain open and unmerged.
 
-- Read and write the changelog as bytes, not with `read_text()`/`write_text()`:
-  that is the only way to keep CRLF and a BOM exactly as the file had them, and
-  it makes the decode failure an explicit, catchable point.
-- A leading BOM is preserved rather than dropped: the tool only adds a section,
-  so every byte of the original file stays where the author put it.
-- The intro paragraph of a titled file belongs to the title; new sections go
-  after it, never between title and description.
-- Invalid UTF-8 is exit 1 (a file problem, like "cannot be written"), not 2
-  (a usage problem): the command line was fine, the input file was not.
-- Six commits this shift: one code fix (`4613edb`) and five docs/handoff
-  commits, well under the 8/day limit.
+## Next shift
+
+1. Push `feat/changelog-file-maintenance` (needs approval), then confirm PR #2
+   shows the newest head.
+2. Then next useful work from `docs/PLAN.md`: nothing unchecked; candidates are
+   (a) recognise a heading whose version is a link reference `## [1.1.0][]`,
+   (b) refuse to scan lines inside fenced code blocks when looking for
+   duplicate headings — not yet proven a real problem, so test it first.
 
 ## Needs you
 
-- Approve the push: `cd /tmp/cfn && git push origin feat/changelog-file-maintenance`.
-- Review and merge PR #1, then PR #2 (reviewer's job, not the builder's).
-- Decide the licence: no `LICENSE` file and no `license` field in
-  `pyproject.toml`.
+- Approve the push of `feat/changelog-file-maintenance` to origin.
+- Reviewer: merge PR #1, then PR #2 (builder never merges).
+- Decide the licence: no `LICENSE` file and no `license` field in `pyproject.toml`.
