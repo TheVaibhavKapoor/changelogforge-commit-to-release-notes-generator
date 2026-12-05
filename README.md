@@ -328,6 +328,10 @@ Errors go to stderr; stdout stays empty so the output can be piped.
 - It only inserts into a `CHANGELOG.md`: existing sections are never
   reordered, merged or rewritten, and the file must already exist. There is no
   link to compare-view diffs.
+- An existing release is recognised by the version its heading names, whatever
+  follows it: `## [1.1.0]`, `## v1.1.0 - 2024-01-02`,
+  `## [1.1.0](compare-url) (2024-01-02)` and `## 1.1.0 (2024-01-02)` all mean
+  the same version, and a second section for it is refused.
 - The changelog is read as UTF-8. A file that is not valid UTF-8 is refused
   with exit 1 and left untouched, and a leading UTF-8 BOM is kept as it was.
 - A file whose title is followed by an intro paragraph keeps that paragraph

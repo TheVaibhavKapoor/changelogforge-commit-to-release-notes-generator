@@ -6,7 +6,7 @@ import re
 
 DEFAULT_TITLE = "# Changelog"
 
-_HEADING = re.compile(r"^##\s+\[?([^\]]+?)\]?(?:\s+-\s+.*)?\s*$")
+_HEADING = re.compile(r"^##\s+(.+?)\s*$")
 
 
 class ChangelogError(Exception):
@@ -18,9 +18,30 @@ def normalize_version(text: str) -> str:
     return text.strip().strip("[]").lstrip("vV").strip()
 
 
-def _is_unreleased(line: str) -> bool:
+def heading_version(line: str) -> str | None:
+    """The version a ``## `` release heading names, or ``None`` for another line.
+
+    Covers the headings changelog generators write: ``## [1.1.0]``,
+    ``## v1.1.0 - 2024-01-01``, ``## [1.1.0](compare-url) (2024-01-01)`` and
+    ``## 1.1.0 (2024-01-01)``. The version is the bracketed text when the
+    heading starts with a link, otherwise the first word up to a space,
+    parenthesis or link, so a trailing date or compare link cannot hide it.
+    """
     match = _HEADING.match(line)
-    return bool(match) and normalize_version(match.group(1)).lower() == "unreleased"
+    if not match:
+        return None
+    rest = match.group(1)
+    if rest.startswith("["):
+        end = rest.find("]")
+        if end > 1:
+            return rest[1:end].strip()
+    token = re.split(r"[\s(\[]", rest, maxsplit=1)[0]
+    return token.strip() or None
+
+
+def _is_unreleased(line: str) -> bool:
+    version = heading_version(line)
+    return version is not None and normalize_version(version).lower() == "unreleased"
 
 
 def _insert_index(lines: list[str]) -> int:
@@ -122,10 +143,10 @@ def insert_release(existing: str, *, version: str, date: str, body: str) -> str:
 
     wanted = normalize_version(version).lower()
     for number, line in enumerate(lines, start=1):
-        heading = _HEADING.match(line)
-        if heading and normalize_version(heading.group(1)).lower() == wanted:
+        listed = heading_version(line)
+        if listed is not None and normalize_version(listed).lower() == wanted:
             raise ChangelogError(
-                f"version {heading.group(1)} already has a section at line {number}; "
+                f"version {listed} already has a section at line {number}; "
                 "remove it first to regenerate it"
             )
 

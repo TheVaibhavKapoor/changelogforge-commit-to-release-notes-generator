@@ -41,6 +41,10 @@
 - `--changelog` keeps a CRLF file as CRLF: the file is now read and written as
   bytes instead of through universal-newline translation, which used to rewrite
   every line ending to LF.
+- A release heading with a compare link or a bracketed date no longer slips
+  past duplicate detection: `## [1.0.0](compare-url) (2024-01-02)` and
+  `## 1.0.0 (2024-01-02)` are recognised as the version they name, so a second
+  section for that version is refused instead of written.
 - A `CHANGELOG.md` that is not valid UTF-8 no longer ends in a traceback: it is
   refused with one line on stderr naming the file and the byte, exit 1, and the
   file is left byte-identical.

@@ -171,3 +171,28 @@ def test_release_goes_below_the_title_intro_when_there_are_no_releases():
     assert result.startswith(
         "# Changelog\n\nAll notable changes are recorded here.\n\n## [v1.1.0] - 2026-02-03"
     )
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "## [1.0.0](https://github.com/o/r/compare/v0.9.0...v1.0.0) - 2026-01-02",
+        "## [1.0.0](https://example.com/cmp) (2026-01-02)",
+        "## 1.0.0 (2026-01-02)",
+        "## v1.0.0 (2026-01-02)",
+    ],
+)
+def test_duplicate_detection_handles_a_linked_or_dated_heading(heading):
+    text = f"# Changelog\n\n{heading}\n\n- old\n"
+    with pytest.raises(ChangelogError) as error:
+        insert_release(text, version="v1.0.0", date="2026-02-03", body=BODY)
+    assert "line 3" in str(error.value)
+
+
+def test_a_linked_heading_does_not_block_a_different_version():
+    text = (
+        "# Changelog\n\n"
+        "## [1.0.0](https://example.com/cmp) - 2026-01-02\n\n- old\n"
+    )
+    result = insert_release(text, version="v1.1.0", date="2026-02-03", body=BODY)
+    assert result.index("## [v1.1.0] - 2026-02-03") < result.index("## [1.0.0]")

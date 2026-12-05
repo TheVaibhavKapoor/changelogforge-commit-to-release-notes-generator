@@ -109,6 +109,9 @@ Goal: prepend a release to an existing `CHANGELOG.md` without duplicates.
 
 - [x] `--changelog CHANGELOG.md` inserts `## [v1.1.0] - YYYY-MM-DD` above older releases.
 - [x] Refuse to write when the version heading already exists (idempotent reruns).
+- [x] The heading is read for the version it names, so a compare link or a
+      bracketed date (`## [1.0.0](compare-url) (2024-01-02)`, `## 1.0.0 (2024-01-02)`)
+      no longer hides an existing release and a duplicate is still refused.
 - [x] `--release-version`, `--date` and `--dry-run` pin the heading and make the write inspectable.
 - [x] `--from` is optional: the newest tag before `--to` is used, and an ambiguous or missing tag is reported instead of guessed.
 - [x] Tests first for insertion position, duplicate refusal, dry run and tag discovery.
