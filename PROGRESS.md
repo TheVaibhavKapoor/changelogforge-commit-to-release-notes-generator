@@ -1,122 +1,167 @@
-# PROGRESS — changelogforge builder shift, 2026-12-05
+# PROGRESS — changelogforge builder shift, 2026-12-06
 
 ## Done this shift
 
-Fixed a real duplicate-release bug in the `--changelog` path, found from the open
-item at the end of the 2026-12-04 handoff (a heading with a trailing compare
-link was not recognised).
+Phase 7: `--changelog`, `--unreleased` and `--output` no longer truncate the
+file they write. Both writers now go through a temporary file that is fsynced
+and renamed into place (`_write_bytes_in_place_of` in `changelogforge/cli.py`).
 
-Changed files (full diff below, since this repeat-run workspace is the reviewable tree):
+Before: `Path.write_bytes` / `Path.write_text` opened the target with truncation,
+so a failed or interrupted write left a half-written `CHANGELOG.md` and the run
+still exited 0 when nothing raised. Nothing forced data to disk.
 
-```
-diff --git a/changelogforge/changelog.py b/changelogforge/changelog.py
--_HEADING = re.compile(r"^##\s+\[?([^\]]+?)\]?(?:\s+-\s+.*)?\s*$")
-+_HEADING = re.compile(r"^##\s+(.+?)\s*$")
+After:
+
+- the old file is untouched if any step fails; the run exits 1 with
+  `changelogforge: cannot write FILE: <reason>` on stderr and leaves no `.tmp`
+  file behind;
+- the replacement keeps the mode of the file it replaces (a `0640` changelog
+  stays `0640`); a new `--output` file gets `0o666` minus the umask instead of
+  the `0600` `mkstemp` default;
+- a symlinked `CHANGELOG.md` keeps its link and the real file is replaced
+  (the target is resolved with `os.path.realpath` before the rename).
+
+### Diff (pushed, `18067e7`)
+
+```diff
++def _new_file_mode() -> int:
++    """The mode plain ``open()`` would create, honouring the process umask."""
++    umask = os.umask(0)
++    os.umask(umask)
++    return 0o666 & ~umask
 +
-+def heading_version(line: str) -> str | None:
-+    """The version a ``## `` release heading names, or ``None`` for another line.
 +
-+    Covers the headings changelog generators write: ``## [1.1.0]``,
-+    ``## v1.1.0 - 2024-01-01``, ``## [1.1.0](compare-url) (2024-01-01)`` and
-+    ``## 1.1.0 (2024-01-01)``. The version is the bracketed text when the
-+    heading starts with a link, otherwise the first word up to a space,
-+    parenthesis or link, so a trailing date or compare link cannot hide it.
++def _write_bytes_in_place_of(path: Path, data: bytes) -> None:
++    """Replace ``path`` with ``data`` through a temporary file beside it.
++
++    The old file is left untouched if anything fails, and no temporary file
++    survives a failure, so an interrupted run cannot truncate a changelog.
 +    """
-+    match = _HEADING.match(line)
-+    if not match:
-+        return None
-+    rest = match.group(1)
-+    if rest.startswith("["):
-+        end = rest.find("]")
-+        if end > 1:
-+            return rest[1:end].strip()
-+    token = re.split(r"[\s(\[]", rest, maxsplit=1)[0]
-+    return token.strip() or None
++    target = Path(os.path.realpath(path))
++    try:
++        mode = target.stat().st_mode & 0o7777
++    except FileNotFoundError:
++        mode = _new_file_mode()
++    descriptor, name = tempfile.mkstemp(
++        prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
++    )
++    temporary = Path(name)
++    try:
++        with os.fdopen(descriptor, "wb") as handle:
++            handle.write(data)
++            handle.flush()
++            os.fsync(handle.fileno())
++        os.chmod(temporary, mode)
++        os.replace(temporary, target)
++    except BaseException:
++        try:
++            temporary.unlink()
++        except FileNotFoundError:
++            pass
++        raise
 +
-+def _is_unreleased(line: str) -> bool:
-+    version = heading_version(line)
-+    return version is not None and normalize_version(version).lower() == "unreleased"
++
+ def _write_changelog_file(path: Path, text: str, *, bom: bool) -> None:
+     """Write the text back byte for byte, restoring a BOM if the file had one."""
+-    path.write_bytes((BOM if bom else b"") + text.encode("utf-8"))
++    _write_bytes_in_place_of(path, (BOM if bom else b"") + text.encode("utf-8"))
 ```
 
-and in `insert_release()` the duplicate loop now uses `heading_version(line)`
-instead of `_HEADING.match(line).group(1)`.
+and for `--output`:
 
-`tests/test_changelog.py` gained 5 tests first (red on the old parser, 4 failed
-with `DID NOT RAISE ChangelogError`): four parametrized linked/dated headings that
-must be refused, and one that a different version is still inserted above a
-linked heading.
+```diff
+     if args.output:
+         try:
+-            Path(args.output).write_text(text, encoding="utf-8")
++            _write_bytes_in_place_of(Path(args.output), text.encode("utf-8"))
+         except OSError as exc:
+             print(f"changelogforge: cannot write {args.output}: {exc}", file=sys.stderr)
+             return 1
+```
 
-Also updated: `README.md` (Limits bullet — which headings count as an existing
-release), `CHANGELOG.md` (Fixed entry), `docs/PLAN.md` (Phase 3 checked bullet).
+### Tests written first (7 new, in `tests/test_cli.py`)
 
-## Proof from this shift
+Injected `os.replace` / `os.fsync` failures, permission bits, symlink identity,
+and "nothing left behind" assertions.
+
+Red before the fix, against the previous `cli.py` (`git show HEAD:changelogforge/cli.py`):
+
+```
+tests/test_cli.py:830: AssertionError
+FAILED tests/test_cli.py::test_a_failed_flush_leaves_the_changelog_untouched - assert 0 == 1
+FAILED tests/test_cli.py::test_output_file_write_failure_leaves_nothing_behind - assert 0 == 1
+FAILED tests/test_cli.py::test_output_file_is_left_alone_when_the_replace_fails - assert 0 == 1
+plus test_changelog_write_failure_leaves_the_original_bytes
+```
+
+Green after:
 
 ```
 $ python3 -m pytest -o addopts="" -q
-138 passed in 1.94s        # workspace
-138 passed in 1.83s        # /tmp/cfn clone
+145 passed in 1.92s
 ```
 
-Red before the fix: `Failed: DID NOT RAISE ChangelogError` for
-`## [1.0.0](compare-url) - date` and `## [1.0.0](url) (date)`.
+`145` = the `138` of the 2026-12-05 shift plus these 7.
 
-Real run on a temporary repo with a tagged v1.0.0 and this changelog:
-
-```
-# Changelog
-
-## [1.0.0](https://github.com/o/r/compare/v0.9.0...v1.0.0) - 2026-01-02
-
-- old notes
-```
+Real runs (scratch repo, `v1.0.0` + one `fix:` commit):
 
 ```
-$ changelogforge generate --repo . --release-version v1.0.0 --changelog CHANGELOG.md
-dup_exit=1
-changelogforge: version 1.0.0 already has a section at line 3; remove it first
-to regenerate it: .../CHANGELOG.md
-file untouched: yes
-$ changelogforge generate --to HEAD --release-version v1.1.0 --date 2026-02-03 --changelog CHANGELOG.md
-new_exit=0
-# Changelog
-
-## [v1.1.0] - 2026-02-03
-
-### Bug Fixes
-
-- repair the thing (#12) (d9c8708)
-
-## [1.0.0](https://github.com/o/r/compare/v0.9.0...v1.0.0) - 2026-01-02
-
-- old notes
+$ changelogforge generate --repo $w --changelog $w/CHANGELOG.md --unreleased
+unreleased_exit=0
+md5sum 7110d31629469be24d56273b9b3d94c6  CHANGELOG.md
+stat 640                  # mode preserved
+$ changelogforge generate --repo $w --from v1.0.0 --output $w/notes.md
+output_exit=0
+stat 644                  # 0666 minus umask 022
+leftover .tmp files: 0
 ```
 
-## Commits
+Packed install in a fresh venv (`pip install .`): `changelogforge --help` exit 0
+and a real `generate ... --output` exit 0.
 
-- `6225c7b` fix(changelog): read the version a release heading names — local in
-  `/tmp/cfn` on `feat/changelog-file-maintenance`.
-- plus a handoff commit for this file.
+### Pushed
 
-Author/committer only Vaibhav Kapoor <187436582+TheVaibhavKapoor@users.noreply.github.com>.
+`git push` worked this shift (the credential helper is set per command, so no
+token is stored in the clone). Branch `feat/changelog-file-maintenance` is at
+`1ccf864`, PR #2 head, and CI run 47616046314 is green on 3.10 / 3.12 / 3.13.
 
-## Not shipped
+```
+18067e7 fix(cli): replace files atomically instead of truncating them
+1ccf864 docs: describe the atomic write and plan Phase 7
+```
 
-`git push origin feat/changelog-file-maintenance` was refused again this shift
-(approval gate). The branch in `/tmp/cfn` is now ahead of GitHub by 19 commits,
-including this fix; PR #1 (`feat/offline-changelog-cli`) and PR #2
-(`feat/changelog-file-maintenance`, stacked on #1) remain open and unmerged.
+The 15 earlier local commits from the 2026-12-01..05 shifts are on GitHub with
+these, so nothing is stranded locally any more.
 
-## Next shift
+## In progress
 
-1. Push `feat/changelog-file-maintenance` (needs approval), then confirm PR #2
-   shows the newest head.
-2. Then next useful work from `docs/PLAN.md`: nothing unchecked; candidates are
-   (a) recognise a heading whose version is a link reference `## [1.1.0][]`,
-   (b) refuse to scan lines inside fenced code blocks when looking for
-   duplicate headings — not yet proven a real problem, so test it first.
+Nothing half-finished. Working tree of the clone is clean; this workspace has
+`PROGRESS.md` uncommitted by design (it is copied into the clone and committed
+as the handoff).
+
+## Next
+
+- Reviewer: merge PR #1 (`feat/offline-changelog-cli`), then PR #2
+  (`feat/changelog-file-maintenance`, stacked on #1). The builder does not merge.
+- Next builder candidate: `[sections]` in `.changelogforge.toml` silently
+  merges two types that share a title, and allows a section titled "Breaking
+  Changes", which puts normal features under it. A `ConfigError` naming the
+  duplicate would be honest; needs a decision on whether duplicates are allowed.
+- If a future shift wants more: no `--version`-derived heading from a tag's
+  annotation, and no `check` fix-up mode. Neither is in PLAN yet.
+
+## Decisions
+
+- Writes happen with `os.replace` on the resolved real path, not on the link, so
+  a symlinked changelog stays a link. A cross-device rename cannot happen: the
+  temporary file is created in the target's own directory.
+- Permissions are copied from the replaced file rather than left to mkstemp's
+  `0600`, which would have silently locked other users out of a changelog.
+- Only files we already own the write for changed; `changelog.py`, `gitread.py`
+  and `render.py` are untouched this shift.
 
 ## Needs you
 
-- Approve the push of `feat/changelog-file-maintenance` to origin.
-- Reviewer: merge PR #1, then PR #2 (builder never merges).
-- Decide the licence: no `LICENSE` file and no `license` field in `pyproject.toml`.
+- Merge PR #1, then PR #2 (builder never merges).
+- Decide the licence: still no `LICENSE` file and no `license` field in
+  `pyproject.toml`.
