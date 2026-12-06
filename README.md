@@ -265,6 +265,9 @@ All notable changes.
 - A range with no user-facing changes leaves the file untouched and exits 0.
   An empty or missing `# Changelog` title is added when needed; the file must
   already exist (otherwise the run exits 2 and says so).
+- The new file is built beside the old one and renamed into place, so a write
+  that fails part way (full disk, a crash, Ctrl-C) leaves the old changelog
+  exactly as it was instead of truncating it.
 
 ### Keeping `[Unreleased]` in sync
 
@@ -340,6 +343,12 @@ Errors go to stderr; stdout stays empty so the output can be piped.
   from a commit message before rendering, so a message that contains one cannot
   break the reader or the markdown output. A control character sitting between
   two words becomes a space, and the text after it is kept rather than cut off.
+- `--changelog` and `--output` write through a temporary file in the same
+  directory and rename it into place. A full disk, a crash or Ctrl-C during the
+  write therefore leaves the old file exactly as it was, with no `.tmp` file
+  left behind. The replacement keeps the permissions of the file it replaces;
+  a new `--output` file gets the normal `0o666` minus the umask. A symlinked
+  `CHANGELOG.md` keeps its link, and the file it points at is the one replaced.
 
 `docs/PLAN.md` lists what comes next.
 

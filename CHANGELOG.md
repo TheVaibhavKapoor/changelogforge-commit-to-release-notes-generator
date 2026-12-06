@@ -56,3 +56,9 @@
   body, and only the body is split off with the remaining separator. A title
   followed by an intro paragraph keeps that paragraph with the title, so a
   release or `[Unreleased]` section is no longer written between them.
+- `--changelog` and `--output` no longer truncate the target before the new
+  content is ready: the file is written to a temporary file beside it, synced
+  and renamed into place. A failed write (full disk, an I/O error) now exits 1
+  with the old file byte-identical and no temporary file left behind, keeps
+  the permissions of the file it replaces, and follows a symlinked
+  `CHANGELOG.md` instead of replacing the link with a regular file.

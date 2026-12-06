@@ -168,3 +168,23 @@ unchanged apart from the new section.
 Acceptance: `changelogforge generate --changelog CHANGELOG.md --release-version
 v1.1.0` on a BOM + CRLF file leaves every original byte intact and adds the
 release below the intro; a Latin-1 file is refused without being touched.
+
+## Phase 7: Writes that cannot truncate the changelog
+
+Goal: a run that fails while writing leaves the existing `CHANGELOG.md` exactly
+as it was, whichever platform it came from.
+
+- [x] `--changelog`, `--unreleased` and `--output` write to a temporary file in
+      the target directory, `fsync` it and `os.replace` it into place, so the
+      old file is never truncated by a failed write.
+- [x] A failure during that write exits 1 with `changelogforge: cannot write
+      FILE: ...` on stderr, leaves no `.tmp` file and leaves the old bytes
+      unchanged.
+- [x] The replacement keeps the permissions of the file it replaces; a new
+      `--output` file gets `0o666` minus the umask.
+- [x] A symlinked `CHANGELOG.md` keeps its link and the file it points at is
+      the one replaced.
+
+Acceptance: `changelogforge generate --changelog CHANGELOG.md --release-version
+v1.1.0` on a `0640` file keeps `0640`; injecting a failing `os.replace` or
+`os.fsync` exits 1 with the old file byte-identical and no temporary file left.
