@@ -1,5 +1,6 @@
 import json
 import os
+import stat
 
 import pytest
 
@@ -720,3 +721,143 @@ def test_unreleased_keeps_a_leading_bom(repo, tmp_path):
     assert code == 0
     assert data.startswith(b"\xef\xbb\xbf# Changelog\r\n\r\nAll notable changes here.\r\n")
     assert data.index(b"## [Unreleased]") < data.index(b"after the tag")
+
+
+ALL_LEFT_ALONE_CHANGELOG = (
+    b"# Changelog\n\n## [v1.0.0] - 2026-01-02\n\n### Features\n\n- first release\n"
+)
+
+
+def _refuse(*args, **kwargs):
+    raise OSError(28, "No space left on device")
+
+
+def test_changelog_write_failure_leaves_the_original_bytes(
+    release_repo, tmp_path, capsys, monkeypatch
+):
+    out = tmp_path / "out"
+    out.mkdir()
+    target = out / "CHANGELOG.md"
+    target.write_bytes(ALL_LEFT_ALONE_CHANGELOG)
+    monkeypatch.setattr(os, "replace", _refuse)
+    code = generate_into_changelog(release_repo, target, "--date", "2026-02-03")
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "cannot write" in err
+    assert "Traceback" not in err
+    assert target.read_bytes() == ALL_LEFT_ALONE_CHANGELOG
+    assert [path.name for path in out.iterdir()] == ["CHANGELOG.md"]
+
+
+def test_a_failed_flush_leaves_the_changelog_untouched(
+    release_repo, tmp_path, capsys, monkeypatch
+):
+    out = tmp_path / "out"
+    out.mkdir()
+    target = out / "CHANGELOG.md"
+    target.write_bytes(ALL_LEFT_ALONE_CHANGELOG)
+    monkeypatch.setattr(os, "fsync", _refuse)
+    code = generate_into_changelog(release_repo, target, "--date", "2026-02-03")
+    assert code == 1
+    assert "cannot write" in capsys.readouterr().err
+    assert target.read_bytes() == ALL_LEFT_ALONE_CHANGELOG
+    assert [path.name for path in out.iterdir()] == ["CHANGELOG.md"]
+
+
+def test_changelog_replace_keeps_the_file_permissions(release_repo, tmp_path):
+    if os.name != "posix":
+        pytest.skip("POSIX permission bits only")
+    target = tmp_path / "CHANGELOG.md"
+    target.write_bytes(ALL_LEFT_ALONE_CHANGELOG)
+    os.chmod(target, 0o640)
+    code = generate_into_changelog(release_repo, target, "--date", "2026-02-03")
+    assert code == 0
+    assert stat.S_IMODE(target.stat().st_mode) == 0o640
+
+
+def test_changelog_symlink_keeps_pointing_at_the_real_file(repo, tmp_path):
+    commit(repo, "feat: first")
+    run_git(repo, "tag", "v1.0.0")
+    commit(repo, "fix: after the tag")
+    real = tmp_path / "real.md"
+    real.write_bytes(b"# Changelog\n")
+    link = tmp_path / "CHANGELOG.md"
+    link.symlink_to(real)
+    code = run(["generate", "--repo", str(repo), "--changelog", str(link), "--unreleased"])
+    assert code == 0
+    assert link.is_symlink()
+    assert "after the tag" in real.read_text(encoding="utf-8")
+
+
+def test_output_file_write_failure_leaves_nothing_behind(
+    release_repo, tmp_path, capsys, monkeypatch
+):
+    out = tmp_path / "out"
+    out.mkdir()
+    target = out / "notes.md"
+    monkeypatch.setattr(os, "replace", _refuse)
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "v1.1.0",
+            "--output",
+            str(target),
+        ]
+    )
+    assert code == 1
+    assert "cannot write" in capsys.readouterr().err
+    assert list(out.iterdir()) == []
+
+
+def test_output_file_is_left_alone_when_the_replace_fails(
+    release_repo, tmp_path, monkeypatch
+):
+    out = tmp_path / "out"
+    out.mkdir()
+    target = out / "notes.md"
+    target.write_bytes(b"old notes\n")
+    monkeypatch.setattr(os, "replace", _refuse)
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "v1.1.0",
+            "--output",
+            str(target),
+        ]
+    )
+    assert code == 1
+    assert target.read_bytes() == b"old notes\n"
+    assert [path.name for path in out.iterdir()] == ["notes.md"]
+
+
+def test_output_file_gets_normal_permissions(release_repo, tmp_path):
+    if os.name != "posix":
+        pytest.skip("POSIX permission bits only")
+    target = tmp_path / "notes.md"
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "v1.1.0",
+            "--output",
+            str(target),
+        ]
+    )
+    umask = os.umask(0)
+    os.umask(umask)
+    assert code == 0
+    assert stat.S_IMODE(target.stat().st_mode) == 0o666 & ~umask

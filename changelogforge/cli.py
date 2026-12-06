@@ -5,8 +5,10 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 from . import __version__
@@ -242,7 +244,7 @@ def _generate(args: argparse.Namespace) -> int:
 
     if args.output:
         try:
-            Path(args.output).write_text(text, encoding="utf-8")
+            _write_bytes_in_place_of(Path(args.output), text.encode("utf-8"))
         except OSError as exc:
             print(f"changelogforge: cannot write {args.output}: {exc}", file=sys.stderr)
             return 1
@@ -309,9 +311,46 @@ def _read_changelog_file(path: Path) -> tuple[str, bool]:
     return text, has_bom
 
 
+def _new_file_mode() -> int:
+    """The mode plain ``open()`` would create, honouring the process umask."""
+    umask = os.umask(0)
+    os.umask(umask)
+    return 0o666 & ~umask
+
+
+def _write_bytes_in_place_of(path: Path, data: bytes) -> None:
+    """Replace ``path`` with ``data`` through a temporary file beside it.
+
+    The old file is left untouched if anything fails, and no temporary file
+    survives a failure, so an interrupted run cannot truncate a changelog.
+    """
+    target = Path(os.path.realpath(path))
+    try:
+        mode = target.stat().st_mode & 0o7777
+    except FileNotFoundError:
+        mode = _new_file_mode()
+    descriptor, name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
+    )
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, mode)
+        os.replace(temporary, target)
+    except BaseException:
+        try:
+            temporary.unlink()
+        except FileNotFoundError:
+            pass
+        raise
+
+
 def _write_changelog_file(path: Path, text: str, *, bom: bool) -> None:
     """Write the text back byte for byte, restoring a BOM if the file had one."""
-    path.write_bytes((BOM if bom else b"") + text.encode("utf-8"))
+    _write_bytes_in_place_of(path, (BOM if bom else b"") + text.encode("utf-8"))
 
 
 def _write_changelog(
