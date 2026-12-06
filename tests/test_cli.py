@@ -765,8 +765,6 @@ def test_a_failed_flush_leaves_the_changelog_untouched(
 
 
 def test_changelog_replace_keeps_the_file_permissions(release_repo, tmp_path):
-    if os.name != "posix":
-        pytest.skip("POSIX permission bits only")
     target = tmp_path / "CHANGELOG.md"
     target.write_bytes(ALL_LEFT_ALONE_CHANGELOG)
     os.chmod(target, 0o640)
@@ -841,8 +839,6 @@ def test_output_file_is_left_alone_when_the_replace_fails(
 
 
 def test_output_file_gets_normal_permissions(release_repo, tmp_path):
-    if os.name != "posix":
-        pytest.skip("POSIX permission bits only")
     target = tmp_path / "notes.md"
     code = run(
         [
