@@ -121,9 +121,13 @@ and a real `generate ... --output` exit 0.
 
 ### Pushed
 
+The two permission tests no longer carry a `pytest.skip` guard on non-POSIX
+hosts (commit `6f0398b`); the suite runs on Linux in CI, so the bit assertions
+run there instead of passing without checking anything.
+
 `git push` worked this shift (the credential helper is set per command, so no
 token is stored in the clone). Branch `feat/changelog-file-maintenance` is at
-`1ccf864`, PR #2 head, and CI run 47616046314 is green on 3.10 / 3.12 / 3.13.
+`6f0398b`, PR #2 head, and CI run 47616254511 is green on 3.10 / 3.12 / 3.13.
 
 ```
 18067e7 fix(cli): replace files atomically instead of truncating them
