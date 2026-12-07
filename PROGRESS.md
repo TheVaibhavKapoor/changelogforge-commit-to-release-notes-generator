@@ -1,171 +1,153 @@
-# PROGRESS — changelogforge builder shift, 2026-12-06
+# PROGRESS — changelogforge builder shift, 2026-12-07
 
 ## Done this shift
 
-Phase 7: `--changelog`, `--unreleased` and `--output` no longer truncate the
-file they write. Both writers now go through a temporary file that is fsynced
-and renamed into place (`_write_bytes_in_place_of` in `changelogforge/cli.py`).
+Phase 8: a `.changelogforge.toml` that would put two kinds of change in one
+section is now refused instead of silently merged.
 
-Before: `Path.write_bytes` / `Path.write_text` opened the target with truncation,
-so a failed or interrupted write left a half-written `CHANGELOG.md` and the run
-still exited 0 when nothing raised. Nothing forced data to disk.
+Before, `_sections` in `changelogforge/config.py` built the section list with
+no checks, so:
 
-After:
+- `feat = "Changes"` and `fix = "Changes"` produced one `## Changes` heading
+  mixing features and fixes;
+- a section titled `Breaking Changes` absorbed the breaking commits that
+  `render.py` writes under the same heading (`BREAKING_TITLE`);
+- `other_title` could repeat a section title or be `Breaking Changes`;
+- section type names were not lowercased, so `Feat = "Features"` never matched
+  a `feat` commit and every feature fell into `other_title`.
 
-- the old file is untouched if any step fails; the run exits 1 with
-  `changelogforge: cannot write FILE: <reason>` on stderr and leaves no `.tmp`
-  file behind;
-- the replacement keeps the mode of the file it replaces (a `0640` changelog
-  stays `0640`); a new `--output` file gets `0o666` minus the umask instead of
-  the `0600` `mkstemp` default;
-- a symlinked `CHANGELOG.md` keeps its link and the real file is replaced
-  (the target is resolved with `os.path.realpath` before the rename).
+After: each of those exits 2 with one stderr line naming the types and the
+title; type names are lowercased before matching.
 
-### Diff (pushed, `18067e7`)
+### Diff (commit `c26309d`, local only — push was refused this shift)
 
 ```diff
-+def _new_file_mode() -> int:
-+    """The mode plain ``open()`` would create, honouring the process umask."""
-+    umask = os.umask(0)
-+    os.umask(umask)
-+    return 0o666 & ~umask
+diff --git a/changelogforge/config.py b/changelogforge/config.py
+@@ -20,7 +20,7 @@ def _toml_reader() -> Any:
+ tomllib = _toml_reader()
+ 
+-from .render import OTHER_TITLE, TYPE_SECTIONS
++from .render import BREAKING_TITLE, OTHER_TITLE, TYPE_SECTIONS
+@@ -55,10 +55,34 @@ def _sections(raw: object, path: Path) -> tuple[tuple[str, str], ...]:
+     sections: list[tuple[str, str]] = []
++    by_type: dict[str, str] = {}
++    by_title: dict[str, str] = {}
+     for name, title in raw.items():
+         if not isinstance(title, str) or not title.strip():
+             raise ConfigError(f"{path}: section title for {name!r} must be a non-empty string")
+-        sections.append((name.strip(), title.strip()))
++        commit_type = name.strip().lower()
++        if not commit_type:
++            raise ConfigError(f"{path}: [sections] has an entry with a blank commit type")
++        title = title.strip()
++        if commit_type in by_type:
++            raise ConfigError(
++                f"{path}: commit type {commit_type!r} is listed twice "
++                f"(once as {by_type[commit_type]!r}); give each type a single title"
++            )
++        if title == BREAKING_TITLE:
++            raise ConfigError(
++                f"{path}: {title!r} is written by changelogforge itself for breaking "
++                f"commits; rename the {commit_type!r} section"
++            )
++        if title in by_title:
++            raise ConfigError(
++                f"{path}: commit types {by_title[title]!r} and {commit_type!r} share "
++                f"the title {title!r}; their commits would be merged into one section. "
++                "Give each type its own title"
++            )
++        by_type[commit_type] = title
++        by_title[title] = commit_type
++        sections.append((commit_type, title))
+     return tuple(sections) or TYPE_SECTIONS
+@@ -101,11 +125,24 @@ def load_config(repo: Path, explicit: Path | None = None) -> Config:
+     other_title = data.get("other_title", OTHER_TITLE)
+     if not isinstance(other_title, str) or not other_title.strip():
+         raise ConfigError(f"{path}: other_title must be a non-empty string")
++    other_title = other_title.strip()
++    if other_title == BREAKING_TITLE:
++        raise ConfigError(
++            f"{path}: {other_title!r} is written by changelogforge itself; "
++            "pick another title for other_title"
++        )
 +
-+
-+def _write_bytes_in_place_of(path: Path, data: bytes) -> None:
-+    """Replace ``path`` with ``data`` through a temporary file beside it.
-+
-+    The old file is left untouched if anything fails, and no temporary file
-+    survives a failure, so an interrupted run cannot truncate a changelog.
-+    """
-+    target = Path(os.path.realpath(path))
-+    try:
-+        mode = target.stat().st_mode & 0o7777
-+    except FileNotFoundError:
-+        mode = _new_file_mode()
-+    descriptor, name = tempfile.mkstemp(
-+        prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
-+    )
-+    temporary = Path(name)
-+    try:
-+        with os.fdopen(descriptor, "wb") as handle:
-+            handle.write(data)
-+            handle.flush()
-+            os.fsync(handle.fileno())
-+        os.chmod(temporary, mode)
-+        os.replace(temporary, target)
-+    except BaseException:
-+        try:
-+            temporary.unlink()
-+        except FileNotFoundError:
-+            pass
-+        raise
-+
-+
- def _write_changelog_file(path: Path, text: str, *, bom: bool) -> None:
-     """Write the text back byte for byte, restoring a BOM if the file had one."""
--    path.write_bytes((BOM if bom else b"") + text.encode("utf-8"))
-+    _write_bytes_in_place_of(path, (BOM if bom else b"") + text.encode("utf-8"))
++    sections = _sections(data["sections"], path) if "sections" in data else TYPE_SECTIONS
++    if other_title in {title for _, title in sections}:
++        raise ConfigError(
++            f"{path}: other_title {other_title!r} is also a section title; "
++            "untyped commits would be merged into that section. Pick another title"
++        )
+ 
+     return Config(
+-        sections=_sections(data["sections"], path) if "sections" in data else TYPE_SECTIONS,
++        sections=sections,
+         ignore=_ignore(data["ignore"], path) if "ignore" in data else frozenset(),
+-        other_title=other_title.strip(),
++        other_title=other_title,
+         repo_url=repo_url.strip() if repo_url else None,
+         source=str(path),
+     )
 ```
 
-and for `--output`:
+`tests/test_config.py` gains 8 tests (`test_two_types_with_one_title_are_rejected`,
+`test_a_section_cannot_take_the_breaking_changes_title`,
+`test_a_section_cannot_take_the_other_changes_title`,
+`test_other_title_cannot_collide_with_a_section`,
+`test_other_title_cannot_be_breaking_changes`, `test_blank_section_type_is_rejected`,
+`test_section_types_are_read_case_insensitively`,
+`test_two_types_differing_only_in_case_are_rejected`). All 8 were red before the
+change (8 failed, 10 passed); after it they pass.
 
-```diff
-     if args.output:
-         try:
--            Path(args.output).write_text(text, encoding="utf-8")
-+            _write_bytes_in_place_of(Path(args.output), text.encode("utf-8"))
-         except OSError as exc:
-             print(f"changelogforge: cannot write {args.output}: {exc}", file=sys.stderr)
-             return 1
-```
-
-### Tests written first (7 new, in `tests/test_cli.py`)
-
-Injected `os.replace` / `os.fsync` failures, permission bits, symlink identity,
-and "nothing left behind" assertions.
-
-Red before the fix, against the previous `cli.py` (`git show HEAD:changelogforge/cli.py`):
+## Checks run this shift
 
 ```
-tests/test_cli.py:830: AssertionError
-FAILED tests/test_cli.py::test_a_failed_flush_leaves_the_changelog_untouched - assert 0 == 1
-FAILED tests/test_cli.py::test_output_file_write_failure_leaves_nothing_behind - assert 0 == 1
-FAILED tests/test_cli.py::test_output_file_is_left_alone_when_the_replace_fails - assert 0 == 1
-plus test_changelog_write_failure_leaves_the_original_bytes
-```
+# red before the fix, in the workspace
+$ python3 -m pytest tests/test_config.py -o addopts="" -q
+8 failed, 10 passed in 0.22s
 
-Green after:
-
-```
+# green after, workspace and /tmp/cfn
 $ python3 -m pytest -o addopts="" -q
-145 passed in 1.92s
+153 passed in 2.07s        (workspace)
+153 passed in 1.94s        (/tmp/cfn)
 ```
 
-`145` = the `138` of the 2026-12-05 shift plus these 7.
-
-Real runs (scratch repo, `v1.0.0` + one `fix:` commit):
+Real runs (scratch repo, tags v1.0.0..v1.1.0):
 
 ```
-$ changelogforge generate --repo $w --changelog $w/CHANGELOG.md --unreleased
-unreleased_exit=0
-md5sum 7110d31629469be24d56273b9b3d94c6  CHANGELOG.md
-stat 640                  # mode preserved
-$ changelogforge generate --repo $w --from v1.0.0 --output $w/notes.md
-output_exit=0
-stat 644                  # 0666 minus umask 022
-leftover .tmp files: 0
+$ changelogforge generate --repo . --from v1.0.0 --to v1.1.0   # feat/fix share a title
+changelogforge: .changelogforge.toml: commit types 'feat' and 'fix' share the title
+'Changes'; their commits would be merged into one section. Give each type its own title
+exit 2
+
+$ changelogforge generate ...                                   # [sections] Feat = "Shiny"
+## Shiny
+
+- one (...)
+exit 0
 ```
 
-Packed install in a fresh venv (`pip install .`): `changelogforge --help` exit 0
-and a real `generate ... --output` exit 0.
+Same two cases against a wheel built from this tree in a fresh venv:
+`changelogforge --help` exit 0, bad config exit 2 with the message above,
+`Feat = "Shiny"` renders `## Shiny`.
 
-### Pushed
+## State
 
-The two permission tests no longer carry a `pytest.skip` guard on non-POSIX
-hosts (commit `6f0398b`); the suite runs on Linux in CI, so the bit assertions
-run there instead of passing without checking anything.
-
-`git push` worked this shift (the credential helper is set per command, so no
-token is stored in the clone). Branch `feat/changelog-file-maintenance` is at
-`6f0398b`, PR #2 head, and CI run 47616254511 is green on 3.10 / 3.12 / 3.13.
-
-```
-18067e7 fix(cli): replace files atomically instead of truncating them
-1ccf864 docs: describe the atomic write and plan Phase 7
-```
-
-The 15 earlier local commits from the 2026-12-01..05 shifts are on GitHub with
-these, so nothing is stranded locally any more.
-
-## In progress
-
-Nothing half-finished. Working tree of the clone is clean; this workspace has
-`PROGRESS.md` uncommitted by design (it is copied into the clone and committed
-as the handoff).
+- Branch `feat/changelog-file-maintenance`, PR #2 open and green at `6c89585`
+  (CI run 47616327094: 3.10, 3.12, 3.13).
+- Commit `c26309d` (code, tests, README, CHANGELOG, docs/PLAN.md) is **local
+  only**: the push was refused this shift, so PR #2 does not show it yet.
+- PR #1 (`feat/offline-changelog-cli`) still open; PR #2 is stacked on it.
 
 ## Next
 
-- Reviewer: merge PR #1 (`feat/offline-changelog-cli`), then PR #2
-  (`feat/changelog-file-maintenance`, stacked on #1). The builder does not merge.
-- Next builder candidate: `[sections]` in `.changelogforge.toml` silently
-  merges two types that share a title, and allows a section titled "Breaking
-  Changes", which puts normal features under it. A `ConfigError` naming the
-  duplicate would be honest; needs a decision on whether duplicates are allowed.
-- If a future shift wants more: no `--version`-derived heading from a tag's
-  annotation, and no `check` fix-up mode. Neither is in PLAN yet.
-
-## Decisions
-
-- Writes happen with `os.replace` on the resolved real path, not on the link, so
-  a symlinked changelog stays a link. A cross-device rename cannot happen: the
-  temporary file is created in the target's own directory.
-- Permissions are copied from the replaced file rather than left to mkstemp's
-  `0600`, which would have silently locked other users out of a changelog.
-- Only files we already own the write for changed; `changelog.py`, `gitread.py`
-  and `render.py` are untouched this shift.
+- Push `feat/changelog-file-maintenance` and let CI run on `c26309d`.
+- After that: `check --json` does not report the config problems introduced
+  here (they exit 2 before `--json` is considered) — decide whether config
+  errors should also have a JSON form. Otherwise the PLAN phases 1–8 are done;
+  the next useful items are the licence decision and `docs/PLAN.md` reuse.
 
 ## Needs you
 
-- Merge PR #1, then PR #2 (builder never merges).
-- Decide the licence: still no `LICENSE` file and no `license` field in
-  `pyproject.toml`.
+- Approve the push from `/tmp/cfn`: `git push origin feat/changelog-file-maintenance`.
+- Reviewer: merge PR #1, then PR #2 — the builder never merges.
+- Decide the licence: no `LICENSE` file and no `license` field in `pyproject.toml`.
