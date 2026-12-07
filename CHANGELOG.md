@@ -4,6 +4,10 @@
 
 ### Added
 
+- `[sections]` type names are case-insensitive, so `Feat` matches `feat`.
+- A config that would merge two sections is refused with exit 2: types that
+  share a title, a section named `Breaking Changes`, an `other_title` that
+  repeats either, and one type listed twice.
 - `changelogforge generate --from REF --to REF` reads a local git range and
   writes release notes as markdown or JSON, offline.
 - Conventional Commit parsing: type, scope, `!` and `BREAKING CHANGE:` footers,

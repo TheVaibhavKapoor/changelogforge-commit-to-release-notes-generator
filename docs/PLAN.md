@@ -188,3 +188,21 @@ as it was, whichever platform it came from.
 Acceptance: `changelogforge generate --changelog CHANGELOG.md --release-version
 v1.1.0` on a `0640` file keeps `0640`; injecting a failing `os.replace` or
 `os.fsync` exits 1 with the old file byte-identical and no temporary file left.
+
+## Phase 8: Config sections that cannot silently merge
+
+Goal: a `.changelogforge.toml` that would put two kinds of change in one
+section is refused with the two type names, instead of merging them.
+
+- [x] Two commit types with the same section title are rejected with exit 2;
+      the message names both types and the title.
+- [x] A section titled `Breaking Changes`, or `other_title = "Breaking
+      Changes"`, is rejected: that heading belongs to breaking commits.
+- [x] `other_title` may not repeat a section title, and a type may not be
+      listed twice, including two spellings that differ only in case.
+- [x] Section type names are lowercased, so `Feat` and `feat` both match a
+      `feat` commit (before this they fell into `other_title`).
+
+Acceptance: `changelogforge generate` with `[sections] feat = "Changes"` and
+`fix = "Changes"` exits 2 naming `feat` and `fix`; with `Feat = "Shiny"` the
+`feat` commits appear under `## Shiny`.

@@ -92,3 +92,59 @@ def test_blank_section_title_is_rejected(repo):
     write(repo, '[sections]\nfeat = "  "\n')
     with pytest.raises(ConfigError):
         load_config(repo)
+
+
+def test_two_types_with_one_title_are_rejected(repo):
+    write(repo, '[sections]\nfeat = "Changes"\nfix = "Changes"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    message = str(error.value)
+    assert "feat" in message and "fix" in message
+    assert "Changes" in message
+
+
+def test_a_section_cannot_take_the_breaking_changes_title(repo):
+    write(repo, '[sections]\nfeat = "Breaking Changes"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    assert "Breaking Changes" in str(error.value)
+
+
+def test_a_section_cannot_take_the_other_changes_title(repo):
+    write(repo, '[sections]\nfeat = "Other Changes"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    assert "Other Changes" in str(error.value)
+
+
+def test_other_title_cannot_collide_with_a_section(repo):
+    write(repo, '[sections]\nfeat = "Features"\nother_title = "Features"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    assert "Features" in str(error.value)
+
+
+def test_other_title_cannot_be_breaking_changes(repo):
+    write(repo, 'other_title = "Breaking Changes"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    assert "Breaking Changes" in str(error.value)
+
+
+def test_blank_section_type_is_rejected(repo):
+    write(repo, '[sections]\n"  " = "Features"\n')
+    with pytest.raises(ConfigError):
+        load_config(repo)
+
+
+def test_section_types_are_read_case_insensitively(repo):
+    write(repo, '[sections]\nFeat = "Features"\nFIX = "Fixes"\n')
+    config = load_config(repo)
+    assert config.sections == (("feat", "Features"), ("fix", "Fixes"))
+
+
+def test_two_types_differing_only_in_case_are_rejected(repo):
+    write(repo, '[sections]\nfeat = "Features"\nFeat = "New"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    assert "feat" in str(error.value)

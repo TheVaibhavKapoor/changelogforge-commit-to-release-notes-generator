@@ -20,7 +20,7 @@ def _toml_reader() -> Any:
 
 tomllib = _toml_reader()
 
-from .render import OTHER_TITLE, TYPE_SECTIONS
+from .render import BREAKING_TITLE, OTHER_TITLE, TYPE_SECTIONS
 
 CONFIG_FILENAME = ".changelogforge.toml"
 ALLOWED_KEYS = {"sections", "ignore", "repo_url", "other_title"}
@@ -55,10 +55,34 @@ def _sections(raw: object, path: Path) -> tuple[tuple[str, str], ...]:
     if not isinstance(raw, dict):
         raise ConfigError(f"{path}: [sections] must be a table of type = \"Title\" entries")
     sections: list[tuple[str, str]] = []
+    by_type: dict[str, str] = {}
+    by_title: dict[str, str] = {}
     for name, title in raw.items():
         if not isinstance(title, str) or not title.strip():
             raise ConfigError(f"{path}: section title for {name!r} must be a non-empty string")
-        sections.append((name.strip(), title.strip()))
+        commit_type = name.strip().lower()
+        if not commit_type:
+            raise ConfigError(f"{path}: [sections] has an entry with a blank commit type")
+        title = title.strip()
+        if commit_type in by_type:
+            raise ConfigError(
+                f"{path}: commit type {commit_type!r} is listed twice "
+                f"(once as {by_type[commit_type]!r}); give each type a single title"
+            )
+        if title == BREAKING_TITLE:
+            raise ConfigError(
+                f"{path}: {title!r} is written by changelogforge itself for breaking "
+                f"commits; rename the {commit_type!r} section"
+            )
+        if title in by_title:
+            raise ConfigError(
+                f"{path}: commit types {by_title[title]!r} and {commit_type!r} share "
+                f"the title {title!r}; their commits would be merged into one section. "
+                "Give each type its own title"
+            )
+        by_type[commit_type] = title
+        by_title[title] = commit_type
+        sections.append((commit_type, title))
     return tuple(sections) or TYPE_SECTIONS
 
 
@@ -101,11 +125,24 @@ def load_config(repo: Path, explicit: Path | None = None) -> Config:
     other_title = data.get("other_title", OTHER_TITLE)
     if not isinstance(other_title, str) or not other_title.strip():
         raise ConfigError(f"{path}: other_title must be a non-empty string")
+    other_title = other_title.strip()
+    if other_title == BREAKING_TITLE:
+        raise ConfigError(
+            f"{path}: {other_title!r} is written by changelogforge itself; "
+            "pick another title for other_title"
+        )
+
+    sections = _sections(data["sections"], path) if "sections" in data else TYPE_SECTIONS
+    if other_title in {title for _, title in sections}:
+        raise ConfigError(
+            f"{path}: other_title {other_title!r} is also a section title; "
+            "untyped commits would be merged into that section. Pick another title"
+        )
 
     return Config(
-        sections=_sections(data["sections"], path) if "sections" in data else TYPE_SECTIONS,
+        sections=sections,
         ignore=_ignore(data["ignore"], path) if "ignore" in data else frozenset(),
-        other_title=other_title.strip(),
+        other_title=other_title,
         repo_url=repo_url.strip() if repo_url else None,
         source=str(path),
     )
