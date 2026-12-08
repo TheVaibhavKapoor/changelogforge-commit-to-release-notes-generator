@@ -109,8 +109,10 @@ $ (fresh venv) changelogforge generate --repo D --to HEAD  # exit 0, note kept
 
 ## State on GitHub
 
-- Push worked this shift: `9b30870..1e14275,ea0abad` landed on
-  `feat/changelog-file-maintenance`, head of **PR #2** (stacked on PR #1).
+- Pushed this shift: `6c89585..11a93a4` on `feat/changelog-file-maintenance`,
+  head of **PR #2** (stacked on PR #1), carrying `1e14275`, `ea0abad`,
+  `a6c270d`, `11a93a4`. CI on `11a93a4`: 3.12 and 3.13 green, 3.10 still
+  running when this handoff was written.
 - PR #2's earlier review findings (duplicate versions with links, `\x1f` in a
   subject, `[Unreleased]` insertion order) are all closed in commits already on
   the branch.
@@ -118,7 +120,8 @@ $ (fresh venv) changelogforge generate --repo D --to HEAD  # exit 0, note kept
 
 ## Next
 
-- PR #2 needs a re-review to pick up `1e14275` and `ea0abad`.
+- Check CI on `11a93a4` (run 47999005641) and ask the reviewer to re-review
+  PR #2.
 - Then PR #1, then PR #2 merge is the reviewer's call.
 - Remaining plan ideas: `--unreleased` when the newest tag is also `--to`;
   multi-line `Co-authored-by` handling when `--include-merges` is off.
