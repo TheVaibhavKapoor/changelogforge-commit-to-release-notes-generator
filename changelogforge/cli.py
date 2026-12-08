@@ -102,7 +102,10 @@ def build_parser() -> argparse.ArgumentParser:
     generate.add_argument(
         "--release-version",
         metavar="VERSION",
-        help="heading version for --changelog (default: the --to ref when it is a tag name)",
+        help=(
+            "heading version for --changelog (default: the --to ref when it is a tag "
+            "name); one line, brackets optional"
+        ),
     )
     generate.add_argument(
         "--date",
@@ -200,6 +203,11 @@ def _generate(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 2
+        try:
+            version = _heading_version(version)
+        except ValueError as exc:
+            print(f"changelogforge: {exc}", file=sys.stderr)
+            return 2
 
     repo_url = args.repo_url or config.repo_url
     grouping = {
@@ -260,6 +268,30 @@ def _utc_today() -> datetime.date:
 
 def _looks_like_commit_id(ref: str) -> bool:
     return ref.upper() == "HEAD" or bool(re.fullmatch(r"[0-9a-fA-F]{7,40}", ref))
+
+
+def _heading_version(value: str) -> str:
+    """The text that goes inside ``## [...]``, or ``ValueError`` if it cannot.
+
+    A bracketed value such as ``[v1.1.0]`` is unwrapped, so it is not written
+    as ``## [[v1.1.0]]``; a value with a newline or a stray bracket is refused
+    instead of silently splitting the heading into several lines.
+    """
+    version = value.strip()
+    if len(version) >= 2 and version.startswith("[") and version.endswith("]"):
+        version = version[1:-1].strip()
+    if not version:
+        raise ValueError(
+            "--release-version must name a version, got an empty value; write it like v1.1.0"
+        )
+    bad = sorted({ch for ch in version if ch in "[]" or ord(ch) < 0x20 or ord(ch) == 0x7F})
+    if bad:
+        found = ", ".join(repr(ch) for ch in bad)
+        raise ValueError(
+            f"--release-version must be one line without brackets, got {value!r} "
+            f"({found}); write it like v1.1.0"
+        )
+    return version
 
 
 def _release_option_problem(args: argparse.Namespace) -> str | None:

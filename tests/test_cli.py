@@ -857,3 +857,86 @@ def test_output_file_gets_normal_permissions(release_repo, tmp_path):
     os.umask(umask)
     assert code == 0
     assert stat.S_IMODE(target.stat().st_mode) == 0o666 & ~umask
+
+
+def test_release_version_in_brackets_is_not_doubled(release_repo, tmp_path):
+    target = changelog_file(tmp_path)
+    code = generate_into_changelog(
+        release_repo, target, "--date", "2026-02-03", "--release-version", "[v1.1.0-rc1]"
+    )
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert "## [v1.1.0-rc1] - 2026-02-03" in text
+    assert "[[" not in text
+
+
+def test_release_version_with_a_newline_is_refused(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    before = target.read_bytes()
+    code = generate_into_changelog(
+        release_repo,
+        target,
+        "--date",
+        "2026-02-03",
+        "--release-version",
+        "0.2.0]\n\n## [9.9.9",
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--release-version" in captured.err
+    assert captured.out == ""
+    assert target.read_bytes() == before
+
+
+def test_release_version_with_a_bracket_inside_is_refused(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    before = target.read_bytes()
+    code = generate_into_changelog(
+        release_repo, target, "--date", "2026-02-03", "--release-version", "1.0]x"
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--release-version" in captured.err
+    assert target.read_bytes() == before
+
+
+def test_blank_release_version_is_refused(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    before = target.read_bytes()
+    code = generate_into_changelog(
+        release_repo, target, "--date", "2026-02-03", "--release-version", "   "
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--release-version" in captured.err
+    assert target.read_bytes() == before
+
+
+def test_breaking_note_continuation_reaches_the_changelog(repo, tmp_path):
+    target = changelog_file(tmp_path)
+    commit(repo, "feat: base")
+    run_git(repo, "tag", "v1.0.0")
+    commit(
+        repo,
+        "feat!: new config format\n\nBREAKING CHANGE: the key moved.\nUpdate your file.",
+    )
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "HEAD",
+            "--changelog",
+            str(target),
+            "--date",
+            "2026-02-03",
+            "--release-version",
+            "v2.0.0",
+        ]
+    )
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert "the key moved. Update your file." in text
