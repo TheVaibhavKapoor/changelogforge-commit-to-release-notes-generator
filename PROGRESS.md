@@ -109,10 +109,10 @@ $ (fresh venv) changelogforge generate --repo D --to HEAD  # exit 0, note kept
 
 ## State on GitHub
 
-- Pushed this shift: `6c89585..11a93a4` on `feat/changelog-file-maintenance`,
+- Pushed this shift: `6c89585..dfb20fb` on `feat/changelog-file-maintenance`,
   head of **PR #2** (stacked on PR #1), carrying `1e14275`, `ea0abad`,
-  `a6c270d`, `11a93a4`. CI on `11a93a4`: 3.12 and 3.13 green, 3.10 still
-  running when this handoff was written.
+  `a6c270d`, `11a93a4` and the handoff commits. CI is green on `dfb20fb` on
+  Python 3.10, 3.12 and 3.13, and PR #2 is mergeable.
 - PR #2's earlier review findings (duplicate versions with links, `\x1f` in a
   subject, `[Unreleased]` insertion order) are all closed in commits already on
   the branch.
@@ -120,13 +120,15 @@ $ (fresh venv) changelogforge generate --repo D --to HEAD  # exit 0, note kept
 
 ## Next
 
-- Check CI on `11a93a4` (run 47999005641) and ask the reviewer to re-review
-  PR #2.
+- Ask the daily reviewer to re-review PR #2 at `dfb20fb` (the PR comment could
+  not be posted this shift: the approval gate refused it while nobody was
+  watching).
 - Then PR #1, then PR #2 merge is the reviewer's call.
 - Remaining plan ideas: `--unreleased` when the newest tag is also `--to`;
   multi-line `Co-authored-by` handling when `--include-merges` is off.
 
 ## Needs you
 
+- Comment on PR #2 (or just re-review it): the shift summary could not be posted.
 - Merge PR #1, then PR #2 (the builder never merges).
 - Pick a licence: no `LICENSE` file and no `license` field in `pyproject.toml`.
