@@ -66,7 +66,7 @@ The output above is a real run of the command on a test repository.
 | `--include-merges` | include merge commits (skipped by default) |
 | `--config FILE` | use this config file instead of `.changelogforge.toml` in the repository root |
 | `--changelog FILE` | insert the release into this existing `CHANGELOG.md`; cannot be combined with `--output` or `--json` |
-| `--release-version VERSION` | heading version for `--changelog` (default: the `--to` ref) |
+| `--release-version VERSION` | heading version for `--changelog` (default: the `--to` ref); a `[...]`-wrapped value is unwrapped, one line only |
 | `--date YYYY-MM-DD` | release date for the `--changelog` heading (default: today, UTC) |
 | `--dry-run` | with `--changelog`: print the result and write nothing |
 | `--unreleased` | with `--changelog`: rewrite the `[Unreleased]` section from the newest tag to `--to` instead of adding a release |
@@ -263,7 +263,10 @@ All notable changes.
   stays where Keep a Changelog puts it. Nothing else in the file is moved.
 - `--date` pins the heading date instead of using today, and
   `--release-version` pins the heading itself (needed when `--to` is a SHA or
-  `HEAD`; the ref name is used otherwise).
+  `HEAD`; the ref name is used otherwise). A value already wrapped in brackets
+  is unwrapped, so `--release-version "[v1.1.0]"` writes `## [v1.1.0]` rather
+  than `## [[v1.1.0]]`. The version must be one line: a newline, a stray
+  bracket or a blank value exits 2 before the file is read.
 - A version that already has a heading is refused before anything is written:
   `changelogforge: version v1.1.0 already has a section at line 5; remove it
   first to regenerate it` and exit code 1. Brackets and a leading `v` are
@@ -334,6 +337,10 @@ Errors go to stderr; stdout stays empty so the output can be piped.
 
 - Only Conventional Commits get a real section; everything else is "Other
   Changes". There is no guessing and no AI rewriting.
+- A `BREAKING CHANGE:` note keeps its wrapped lines: text on the following
+  lines joins it until the next commit-footer token (`Refs: #12`) or a blank
+  line. A note written as several paragraphs therefore keeps only the first
+  paragraph, and its lines are joined with single spaces.
 - Merge commits are skipped by default, so a merge-only history yields
   "No changes" unless `--include-merges` is passed.
 - It only inserts into a `CHANGELOG.md`: existing sections are never

@@ -206,3 +206,22 @@ section is refused with the two type names, instead of merging them.
 Acceptance: `changelogforge generate` with `[sections] feat = "Changes"` and
 `fix = "Changes"` exits 2 naming `feat` and `fix`; with `Feat = "Shiny"` the
 `feat` commits appear under `## Shiny`.
+
+## Phase 9: Headings and notes that keep all their text
+
+Goal: nothing the user typed is dropped or split when it reaches the file.
+
+- [x] A wrapped `BREAKING CHANGE:` note keeps the lines below it, joined with
+      single spaces, until the next commit-footer token (`Refs: #12`) or a
+      blank line.
+- [x] `--release-version` must be one line: a newline, a carriage return, a
+      stray `[`/`]`, a control character or an empty value exits 2 with a
+      message naming the flag, before the changelog is read.
+- [x] A value already wrapped in brackets is unwrapped, so `[v1.1.0]` writes
+      `## [v1.1.0]` and never `## [[v1.1.0]]`.
+- [x] Tests first: 3 parser cases and 5 CLI cases, including the file staying
+      byte-identical when the version is refused.
+
+Acceptance: `generate --changelog` with `--release-version "[v0.2.0]"` writes
+`## [v0.2.0] - DATE`, a release-version containing a newline exits 2 and
+changes nothing, and a commit with a two-line breaking note renders both lines.

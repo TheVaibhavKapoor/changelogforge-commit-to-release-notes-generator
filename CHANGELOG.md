@@ -38,6 +38,15 @@
 
 ### Fixed
 
+- A `BREAKING CHANGE:` note no longer stops after its first line: the wrapped
+  lines below it are kept until the next commit-footer token or a blank line,
+  so the release notes carry the whole note instead of half of it.
+- `--release-version` is checked before the changelog is touched: a value with
+  a newline, a stray bracket or nothing in it used to be written into the
+  heading verbatim, so `0.2.0]` plus a newline could split it into a fake
+  second release heading. Such a value now exits 2 with a message and leaves
+  the file byte-identical; a `[...]`-wrapped value is unwrapped instead of
+  becoming `## [[...]]`.
 - A `\x1f` inside a commit subject no longer truncates the subject and pushes
   the remaining fields out of place; the whole message is read as one field and
   split into subject and body after cleaning. A control character between two
