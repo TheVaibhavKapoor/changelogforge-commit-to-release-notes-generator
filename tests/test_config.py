@@ -148,3 +148,24 @@ def test_two_types_differing_only_in_case_are_rejected(repo):
     with pytest.raises(ConfigError) as error:
         load_config(repo)
     assert "feat" in str(error.value)
+
+
+def test_ignore_types_are_read_case_insensitively(repo):
+    write(repo, 'ignore = ["Chore", " CI ", "Docs"]\n')
+    config = load_config(repo)
+    assert config.ignore == frozenset({"chore", "ci", "docs"})
+
+
+def test_ignore_entries_share_the_case_of_their_section(repo):
+    write(repo, 'ignore = ["Docs"]\n\n[sections]\nDOCS = "Documentation"\n')
+    config = load_config(repo)
+    assert config.known_types == {"docs"}
+
+
+def test_blank_ignore_entry_is_rejected(repo):
+    write(repo, 'ignore = ["chore", "  "]\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    message = str(error.value)
+    assert "ignore" in message
+    assert "blank" in message

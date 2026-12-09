@@ -155,6 +155,26 @@ def test_ignored_type_is_dropped(release_repo, capsys):
     assert "## Features" in out
 
 
+def test_ignored_type_is_matched_in_any_case(release_repo, capsys):
+    (release_repo / ".changelogforge.toml").write_text('ignore = ["Chore"]\n', encoding="utf-8")
+    code = run(["generate", "--repo", str(release_repo), "--from", "v1.0.0", "--to", "v1.1.0"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "## Chores" not in out
+    assert "tidy" not in out
+    assert "## Features" in out
+
+
+def test_ignored_type_in_any_case_passes_check(repo, capsys):
+    (repo / ".changelogforge.toml").write_text('ignore = ["DOCS"]\n', encoding="utf-8")
+    commit(repo, "feat: base")
+    run_git(repo, "tag", "v0.1.0")
+    commit(repo, "docs: explain usage")
+    code = run(["check", "--repo", str(repo), "--from", "v0.1.0", "--to", "HEAD"])
+    assert code == 0
+    assert "docs" not in capsys.readouterr().out
+
+
 def test_breaking_change_of_an_ignored_type_still_surfaces(repo, capsys):
     (repo / ".changelogforge.toml").write_text('ignore = ["chore"]\n', encoding="utf-8")
     commit(repo, "feat: base")

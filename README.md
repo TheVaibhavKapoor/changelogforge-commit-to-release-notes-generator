@@ -107,12 +107,15 @@ fix = "Fixes"
 - Section order is the order of the keys in `[sections]`; a type left out of
   the file falls into `other_title` (and `check` flags it).
 - Section type names are read case-insensitively (`Feat` and `feat` both mean
-  `feat`) and matched against the lowercased type of the commit.
+  `feat`) and matched against the lowercased type of the commit. `ignore`
+  entries are matched the same way, so `ignore = ["Chore"]` drops `chore`
+  commits too.
 - `ignore` types are omitted from the notes, except a breaking change, which
   is always listed under Breaking Changes.
 - Unknown keys, a section title that is not a non-empty string, and `ignore`
-  that is not a list of strings are rejected with exit code 2 and the file
-  name on stderr. A repository without the file simply uses the defaults.
+  that is not a list of strings or contains a blank entry are rejected with
+  exit code 2 and the file name on stderr. A repository without the file
+  simply uses the defaults.
 - Two types cannot share a section title, a section cannot be titled
   `Breaking Changes` (changelogforge writes that one for breaking commits),
   `other_title` cannot be `Breaking Changes` or repeat a section title, and a

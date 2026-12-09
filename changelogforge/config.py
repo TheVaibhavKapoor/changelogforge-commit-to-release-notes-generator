@@ -89,7 +89,16 @@ def _sections(raw: object, path: Path) -> tuple[tuple[str, str], ...]:
 def _ignore(raw: object, path: Path) -> frozenset[str]:
     if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
         raise ConfigError(f"{path}: ignore must be a list of commit type strings")
-    return frozenset(item.strip() for item in raw if item.strip())
+    types: set[str] = set()
+    for item in raw:
+        commit_type = item.strip().lower()
+        if not commit_type:
+            raise ConfigError(
+                f"{path}: ignore has a blank commit type; list the type to skip, "
+                'for example ignore = ["chore"]'
+            )
+        types.add(commit_type)
+    return frozenset(types)
 
 
 def load_config(repo: Path, explicit: Path | None = None) -> Config:

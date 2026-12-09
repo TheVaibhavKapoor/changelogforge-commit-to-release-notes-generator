@@ -38,6 +38,12 @@
 
 ### Fixed
 
+- `ignore` matches a commit type in any case, like `[sections]` does:
+  `ignore = ["Chore"]` used to drop nothing, so those commits still appeared
+  under Other Changes and `check` flagged them as unknown types. Entries are
+  now lowercased and matched against the lowercased commit type, and a blank
+  entry such as `ignore = ["chore", ""]` is rejected with exit 2 instead of
+  being skipped silently.
 - A `BREAKING CHANGE:` note no longer stops after its first line: the wrapped
   lines below it are kept until the next commit-footer token or a blank line,
   so the release notes carry the whole note instead of half of it.

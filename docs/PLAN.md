@@ -225,3 +225,20 @@ Goal: nothing the user typed is dropped or split when it reaches the file.
 Acceptance: `generate --changelog` with `--release-version "[v0.2.0]"` writes
 `## [v0.2.0] - DATE`, a release-version containing a newline exits 2 and
 changes nothing, and a commit with a two-line breaking note renders both lines.
+
+## Phase 10: `ignore` matched the way `[sections]` is matched
+
+Goal: a type listed in `ignore` is dropped whatever its case, and an entry
+that cannot name a type is refused instead of silently ignored.
+
+- [x] `ignore` entries are lowercased and stripped, so `ignore = ["Chore"]`,
+      `["chore"]` and `[" CHORE "]` all drop `chore` commits and all count as
+      a known type for `check`.
+- [x] A blank `ignore` entry (`["chore", ""]`, `["  "]`) exits 2 with a
+      message naming `ignore` and an example, instead of being skipped.
+- [x] Tests first: 3 config cases and 2 CLI cases (a dropped `chore` commit in
+      any case, and `check` accepting `DOCS` as known).
+
+Acceptance: with `ignore = ["Chore"]` in `.changelogforge.toml`,
+`changelogforge generate` shows no chore commit, and
+`ignore = ["chore", "  "]` exits 2 naming `ignore`.
