@@ -43,6 +43,39 @@ class Config:
         return {name for name, _ in self.sections} | set(self.ignore)
 
 
+def _control_characters(text: str) -> list[str]:
+    """Control and line-separator characters in ``text``, without repeats."""
+    return sorted(
+        {ch for ch in text if ord(ch) < 0x20 or ord(ch) == 0x7F or ch in "\x85\u2028\u2029"}
+    )
+
+
+def _found(characters: list[str]) -> str:
+    return ", ".join(repr(ch) for ch in characters)
+
+
+def title_problem(value: str) -> str | None:
+    """Why ``value`` cannot be a heading title, or ``None`` when it can.
+
+    A line break inside a title starts a heading of its own, so a config file
+    could plant a release section for a version that was never released.
+    """
+    found = _control_characters(value)
+    if found:
+        return f"must be one line without control characters, got {_found(found)}"
+    return None
+
+
+def repo_url_problem(value: str) -> str | None:
+    """Why ``value`` cannot be the commit link base, or ``None`` when it can."""
+    found = _control_characters(value)
+    if found:
+        return f"must be one URL without line breaks, got {_found(found)}"
+    if any(ch.isspace() for ch in value):
+        return f"must not contain spaces, got {value!r}"
+    return None
+
+
 def _require_toml_reader(path: Path) -> None:
     if tomllib is None:  # pragma: no cover - only on 3.10 without tomli
         raise ConfigError(
@@ -64,6 +97,9 @@ def _sections(raw: object, path: Path) -> tuple[tuple[str, str], ...]:
         if not commit_type:
             raise ConfigError(f"{path}: [sections] has an entry with a blank commit type")
         title = title.strip()
+        problem = title_problem(title)
+        if problem:
+            raise ConfigError(f"{path}: section title for {commit_type!r} {problem}")
         if commit_type in by_type:
             raise ConfigError(
                 f"{path}: commit type {commit_type!r} is listed twice "
@@ -130,11 +166,18 @@ def load_config(repo: Path, explicit: Path | None = None) -> Config:
     repo_url = data.get("repo_url")
     if repo_url is not None and (not isinstance(repo_url, str) or not repo_url.strip()):
         raise ConfigError(f"{path}: repo_url must be a non-empty string")
+    if repo_url is not None:
+        problem = repo_url_problem(repo_url.strip())
+        if problem:
+            raise ConfigError(f"{path}: repo_url {problem}")
 
     other_title = data.get("other_title", OTHER_TITLE)
     if not isinstance(other_title, str) or not other_title.strip():
         raise ConfigError(f"{path}: other_title must be a non-empty string")
     other_title = other_title.strip()
+    problem = title_problem(other_title)
+    if problem:
+        raise ConfigError(f"{path}: other_title {problem}")
     if other_title == BREAKING_TITLE:
         raise ConfigError(
             f"{path}: {other_title!r} is written by changelogforge itself; "

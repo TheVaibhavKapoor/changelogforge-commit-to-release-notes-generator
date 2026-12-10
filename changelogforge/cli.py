@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import __version__
 from .changelog import ChangelogError, insert_release, set_unreleased
-from .config import Config, ConfigError, load_config
+from .config import Config, ConfigError, load_config, repo_url_problem
 from .gitread import GitError, previous_tag, read_history
 from .render import render_json, render_markdown, render_release_body
 
@@ -158,6 +158,12 @@ def _generate(args: argparse.Namespace) -> int:
     if problem:
         print(f"changelogforge: {problem}", file=sys.stderr)
         return 2
+
+    if args.repo_url is not None:
+        problem = repo_url_problem(args.repo_url)
+        if problem:
+            print(f"changelogforge: --repo-url {problem}", file=sys.stderr)
+            return 2
 
     release_date = None
     if args.date:

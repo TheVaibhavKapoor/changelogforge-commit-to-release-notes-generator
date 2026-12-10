@@ -960,3 +960,55 @@ def test_breaking_note_continuation_reaches_the_changelog(repo, tmp_path):
     text = target.read_text(encoding="utf-8")
     assert code == 0
     assert "the key moved. Update your file." in text
+
+
+def test_a_config_title_with_a_line_break_writes_nothing(release_repo, tmp_path, capsys):
+    (release_repo / ".changelogforge.toml").write_text(
+        '[sections]\nfix = "Fixes\\n## [9.9.9] - 2026-12-31"\n', encoding="utf-8"
+    )
+    target = changelog_file(tmp_path)
+    before = target.read_bytes()
+    code = generate_into_changelog(release_repo, target, "--date", "2026-02-03")
+    captured = capsys.readouterr()
+    assert code == 2
+    assert target.read_bytes() == before
+    assert "one line" in captured.err
+    assert captured.out == ""
+
+
+def test_repo_url_with_a_line_break_is_refused(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    before = target.read_bytes()
+    code = generate_into_changelog(
+        release_repo,
+        target,
+        "--date",
+        "2026-02-03",
+        "--repo-url",
+        "https://example.com/acme/app\n## [9.9.9] - 2026-12-31",
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert target.read_bytes() == before
+    assert "--repo-url" in captured.err
+    assert captured.out == ""
+
+
+def test_repo_url_with_a_space_is_refused(release_repo, capsys):
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "v1.1.0",
+            "--repo-url",
+            "https://example.com/acme app",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "space" in captured.err
+    assert captured.out == ""
