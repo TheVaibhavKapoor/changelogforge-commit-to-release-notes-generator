@@ -1,7 +1,7 @@
 # PROGRESS — changelogforge builder shift, 2026-12-10
 
 Branch: `feat/changelog-file-maintenance` (PR #2, green, **not merged**).
-Base of this shift's work: `f1e07ee`. Head now: `1383919`.
+Base of this shift's work: `f1e07ee`. Head now: `51996cf`.
 
 ## Done this shift
 
@@ -17,7 +17,7 @@ Phase 11: two places where text in the config was written into
   section, exit 0, and the duplicate check then said
   `version 9.9.9 already has a section` — a release that never happened.
 - New public `title_problem()`: a title with any control character
-  (including `\n`, `\r`, `\t`) is one line too few, exit 2,
+  (including `\n`, `\r`, `\t`) is refused, exit 2,
   `section title for 'fix' must be one line without control characters, got '\n'`.
   Applied to every `[sections]` title and to `other_title`.
 
@@ -37,7 +37,7 @@ Phase 11: two places where text in the config was written into
 
 ```
 $ cd /tmp/cfn && python3 -m pytest -o addopts="" -q
-176 passed in 2.53s
+176 passed in 2.87s
 ```
 
 Before the fix the same targeted run was red on 9 of the 10 new tests
@@ -67,12 +67,14 @@ exit=0
 Installed check: fresh venv, `pip install /tmp/cfn`, `changelogforge --help`
 exit 0, both refusals reproduce with exit 2, changelog untouched.
 
-CI: run 48484381688, `success`, on `1383919` (3.10 / 3.12 / 3.13).
+CI: 48484381688 `success` on `1383919`, 48484544543 `success` on `51996cf`
+(3.10 / 3.12 / 3.13); PR #2 `MERGEABLE`.
 
 Commits:
 
 - `80ecdbb` fix: refuse config text that can restructure the changelog
 - `1383919` docs: Phase 11 — one-line titles and a single-URL repo_url
+- `51996cf` docs: builder shift 2026-12-10 handoff
 
 ## Decision
 
@@ -101,5 +103,5 @@ Commits:
 
 - Merge PR #1, then PR #2. The builder never merges.
 - The PR #2 shift comment is written but was refused by the approval gate:
-  run `cd /tmp/cfn && GH_TOKEN="$GITHUB_TOKEN" timeout 60 gh pr comment 2 --body "<summary above>"`.
+  run `cd /tmp/cfn && GH_TOKEN="$GITHUB_TOKEN" timeout 60 gh pr comment 2 --body "<the shift summary>"`.
 - Pick a licence: no `LICENSE` file and no `license` field in `pyproject.toml`.
