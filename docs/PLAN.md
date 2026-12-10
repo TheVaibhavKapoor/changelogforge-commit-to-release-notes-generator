@@ -242,3 +242,24 @@ that cannot name a type is refused instead of silently ignored.
 Acceptance: with `ignore = ["Chore"]` in `.changelogforge.toml`,
 `changelogforge generate` shows no chore commit, and
 `ignore = ["chore", "  "]` exits 2 naming `ignore`.
+
+## Phase 11: config and `--repo-url` text that can break the changelog
+
+Goal: no config value can plant a release heading or a broken commit link in
+`CHANGELOG.md`.
+
+- [x] A section title or `other_title` containing a line break or another
+      control character exits 2 with the file name, instead of writing a
+      `## [9.9.9] - 2026-12-31` heading that the duplicate check then treats
+      as a real release.
+- [x] `repo_url` in the config, and `--repo-url`, are refused with exit 2 when
+      they contain a space or a line break, which would end the markdown link
+      and spill the rest of the value into the file as text.
+- [x] Titles and URLs that are ordinary (punctuation, `&`, `:`, `.git`, `)`)
+      still load, so the check has no false positives.
+- [x] Tests first: 7 config cases and 3 CLI cases, including the file staying
+      byte-identical when the value is refused.
+
+Acceptance: `[sections] fix = "Fixes\n## [9.9.9] ..."` exits 2, the file is
+unchanged, and `--repo-url "https://example.com/acme app"` exits 2 with
+`--repo-url` on stderr and nothing on stdout.

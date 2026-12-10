@@ -38,6 +38,13 @@
 
 ### Fixed
 
+- Config text that could restructure the changelog is refused with exit 2: a
+  section title or `other_title` with a line break used to write a fake
+  `## [9.9.9] - 2026-12-31` heading into `CHANGELOG.md` (and the duplicate
+  check then believed 9.9.9 was released), and a `repo_url` or `--repo-url`
+  with a space or line break split the commit link and spilled the rest of
+  the value into the file as text. Both now exit 2 with the file name and
+  leave the changelog byte-identical.
 - `ignore` matches a commit type in any case, like `[sections]` does:
   `ignore = ["Chore"]` used to drop nothing, so those commits still appeared
   under Other Changes and `check` flagged them as unknown types. Entries are

@@ -62,7 +62,7 @@ The output above is a real run of the command on a test repository.
 | `--to REF` | end ref, included in the notes (default: `HEAD`) |
 | `-o`, `--output FILE` | write to a file instead of stdout; nothing is printed on success |
 | `--json` | emit JSON instead of markdown |
-| `--repo-url URL` | base URL used to link commit SHAs, e.g. `https://github.com/acme/app`; overrides the config file |
+| `--repo-url URL` | base URL used to link commit SHAs, e.g. `https://github.com/acme/app`; overrides the config file. A value with a space or line break is refused with exit code 2 |
 | `--include-merges` | include merge commits (skipped by default) |
 | `--config FILE` | use this config file instead of `.changelogforge.toml` in the repository root |
 | `--changelog FILE` | insert the release into this existing `CHANGELOG.md`; cannot be combined with `--output` or `--json` |
@@ -116,6 +116,14 @@ fix = "Fixes"
   that is not a list of strings or contains a blank entry are rejected with
   exit code 2 and the file name on stderr. A repository without the file
   simply uses the defaults.
+- A section title and `other_title` must be one line: a line break or another
+  control character inside one would start a heading of its own, so a section
+  could plant `## [9.9.9] - 2026-12-31` in the changelog and the duplicate
+  check would then treat 9.9.9 as released. `repo_url`, in the file or as
+  `--repo-url`, must be one URL without spaces or line breaks, because a
+  space or a break ends the markdown link and the rest of the value lands in
+  the file as text. Each of these is rejected with exit code 2 and the file
+  name on stderr before anything is read or written.
 - Two types cannot share a section title, a section cannot be titled
   `Breaking Changes` (changelogforge writes that one for breaking commits),
   `other_title` cannot be `Breaking Changes` or repeat a section title, and a
@@ -361,6 +369,11 @@ Errors go to stderr; stdout stays empty so the output can be piped.
   from a commit message before rendering, so a message that contains one cannot
   break the reader or the markdown output. A control character sitting between
   two words becomes a space, and the text after it is kept rather than cut off.
+- A section title, `other_title` and `repo_url` are refused when they cannot
+  be written safely: a title must be one line, and `repo_url` (also as
+  `--repo-url`) must be one URL without spaces or line breaks. Only a text
+  value can break the markdown; everything else in the config is checked as
+  before.
 - `--changelog` and `--output` write through a temporary file in the same
   directory and rename it into place. A full disk, a crash or Ctrl-C during the
   write therefore leaves the old file exactly as it was, with no `.tmp` file
