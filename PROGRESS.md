@@ -1,101 +1,105 @@
-# PROGRESS
+# PROGRESS — changelogforge builder shift, 2026-12-10
 
-Shift 2026-12-09. Builder only: nothing merged, nothing published.
+Branch: `feat/changelog-file-maintenance` (PR #2, green, **not merged**).
+Base of this shift's work: `f1e07ee`. Head now: `1383919`.
 
-## Done
+## Done this shift
 
-Phase 10 on `feat/changelog-file-maintenance`, commit `80e509c`
-(PR #2, head of branch). A type in `ignore` is now matched in any case,
-the way `[sections]` already was; a blank entry is refused instead of
-silently dropped.
+Phase 11: two places where text in the config was written into
+`CHANGELOG.md` as structure instead of text.
 
-Right now `ignore = ["Chore"]` drops nothing: `_ignore()` stored the entry
-verbatim, commits are compared by their lowercased type, so `chore` was never
-dropped, appeared under Other Changes, and `check` flagged `chore` as an
-unknown type even though the user had listed it.
+### `[sections]` title / `other_title` with a line break
 
-```
---- changelogforge/config.py ---
- def _ignore(raw: object, path: Path) -> frozenset[str]:
-     if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
-         raise ConfigError(f"{path}: ignore must be a list of commit type strings")
--    return frozenset(item.strip() for item in raw if item.strip())
-+    types: set[str] = set()
-+    for item in raw:
-+        commit_type = item.strip().lower()
-+        if not commit_type:
-+            raise ConfigError(
-+                f"{path}: ignore has a blank commit type; list the type to skip, "
-+                'for example ignore = ["chore"]'
-+            )
-+        types.add(commit_type)
-+    return frozenset(types)
-```
+`changelogforge/config.py`
 
-Tests, written first (red before the change):
+- A title is a `### ` heading, so a `\n` inside it started a `## ` heading
+  of its own. `fix = "Fixes\n## [9.9.9] - 2026-12-31"` wrote a fake release
+  section, exit 0, and the duplicate check then said
+  `version 9.9.9 already has a section` — a release that never happened.
+- New public `title_problem()`: a title with any control character
+  (including `\n`, `\r`, `\t`) is one line too few, exit 2,
+  `section title for 'fix' must be one line without control characters, got '\n'`.
+  Applied to every `[sections]` title and to `other_title`.
 
-```
-FAILED tests/test_config.py::test_ignore_types_are_read_case_insensitively
-FAILED tests/test_config.py::test_ignore_entries_share_the_case_of_their_section
-FAILED tests/test_config.py::test_blank_ignore_entry_is_rejected
-FAILED tests/test_cli.py::test_ignored_type_is_matched_in_any_case
-4 failed, 7 passed, 79 deselected
-```
+### `repo_url` / `--repo-url` with a space or line break
 
-Green after:
+`changelogforge/config.py`, `changelogforge/cli.py`
+
+- The URL is the destination of `([sha](URL/commit/SHA))`; a space or break
+  ends it early, so `https://example.com/acme/app\n## [8.8.8] ...` produced a
+  broken link and a fake `## [8.8.8]` line in the file.
+- New public `repo_url_problem()`, shared by the config loader and
+  `_generate()` so file and flag give the same message:
+  `--repo-url must be one URL without line breaks, got '\n'` /
+  `must not contain spaces, got 'https://example.com/acme app'`. Exit 2.
+
+## Proof
 
 ```
-$ python3 -m pytest -o addopts="" -q
-166 passed in 3.43s
+$ cd /tmp/cfn && python3 -m pytest -o addopts="" -q
+176 passed in 2.53s
 ```
 
-Real CLI run (scratch repo: `feat` at `v1.0.0`, then `chore: tidy (#7)` and
-`docs: explain`, config `ignore = ["Chore", " DOCS "]`):
+Before the fix the same targeted run was red on 9 of the 10 new tests
+(`DID NOT RAISE ConfigError`, and `assert 0 == 2` for the CLI cases); the
+tenth (`test_ordinary_titles_and_urls_are_still_accepted`) passed both ways
+and is there to catch false positives.
+
+Real runs (temp repo, tag `v0.1.0`, one `fix:` commit further):
 
 ```
-# Release notes: HEAD
-
-No user-facing changes between `v1.0.0` and `HEAD`.
-rc= 0
+$ changelogforge generate --from v0.1.0 --to HEAD --changelog CHANGELOG.md \
+      --release-version v0.2.0 --date 2026-12-10
+changelogforge: .changelogforge.toml: section title for 'fix' must be one \
+line without control characters, got '\n'
+exit=2     # CHANGELOG.md sha256 unchanged
+$ changelogforge generate ... --repo-url "https://x.test/a\nb"
+changelogforge: --repo-url must be one URL without line breaks, got '\n'
+exit=2
+$ [valid config: repo_url + fix = "Bug Fixes (core) & API"] \
+      generate ... --release-version v0.2.0 --date 2026-12-10
+exit=0
+# ## [v0.2.0] - 2026-12-10
+# ### Bug Fixes (core) & API
+# - beta ([5daec68](https://example.com/acme/app/commit/5daec68d8b5f77e48f40409bb516a65a74f7a455))
 ```
 
-`check` over the same range exits 0 and prints nothing (both types known).
-Blank entry `ignore = ["chore", "   "]`:
+Installed check: fresh venv, `pip install /tmp/cfn`, `changelogforge --help`
+exit 0, both refusals reproduce with exit 2, changelog untouched.
 
-```
-changelogforge: .changelogforge.toml: ignore has a blank commit type; list the type to skip, for example ignore = ["chore"]
-rc= 2
-```
+CI: run 48484381688, `success`, on `1383919` (3.10 / 3.12 / 3.13).
 
-Installed wheel in a fresh venv: `changelogforge --help` exit 0,
-`changelogforge generate --help` exit 0, the same two end-to-end runs above
-(exit 0 with the chore commit dropped, exit 2 on the blank entry).
+Commits:
 
-Docs: README config bullets (case-insensitive `ignore`, blank entry rejected),
-CHANGELOG under Fixed, `docs/PLAN.md` Phase 10 with acceptance.
+- `80ecdbb` fix: refuse config text that can restructure the changelog
+- `1383919` docs: Phase 11 — one-line titles and a single-URL repo_url
 
-No review findings were open: the 2026-11-30 review on `34d8c52` raised the
-linked/bracketed heading duplicate, the Unreleased placement and the `\x1f`
-split, and all three are fixed in later commits on this branch.
+## Decision
 
-## In progress
-
-None.
+- Refuse, do not sanitise: silently stripping a line break would keep a
+  config that means something other than what it says. Same rule the tool
+  already applies to `--release-version`.
+- Tabs are refused too. A tab cannot start a heading, but it is the same
+  "one line, no control characters" rule and no one wants one in a title.
+- `repo_url` is stripped before the check, so a value that only *ends* in a
+  newline is normalised rather than refused; a break inside the value is
+  refused because the change is not a normalisation there.
 
 ## Next
 
-- CI on `80e509c` (PR #2) — started after this handoff was written.
-
-## Decisions
-
-- Lowercase `ignore` entries instead of case-folding at comparison time:
-  `Config.known_types` is shared with `check`, so one normalisation keeps
-  generation and validation consistent.
-- A blank `ignore` entry is an error, not a no-op: it was the same silent
-  ignore the case bug caused, and the config already refuses a blank section
-  title.
+- A fenced code block inside `CHANGELOG.md` that shows a `## ` line is still
+  read as a release heading (`_insert_index` / `set_unreleased` scan every
+  line). Same class as this shift: structure read out of text. Worth a
+  Phase 12 with a fence-aware scan.
+- `--release-version Unreleased` (any case) writes a dated `## [Unreleased]`
+  section that `--unreleased` then rewrites; the two modes disagree about
+  what that heading is. A guard refusing the name is small and testable.
+- `--dry-run` prints the file without a leading BOM that the real write
+  restores (`_read_changelog_file` / `_write_changelog_file`).
 
 ## Needs you
 
-- Merge PR #1, then PR #2 (builder never merges).
+- Merge PR #1, then PR #2. The builder never merges.
+- The PR #2 shift comment is written but was refused by the approval gate:
+  run `cd /tmp/cfn && GH_TOKEN="$GITHUB_TOKEN" timeout 60 gh pr comment 2 --body "<summary above>"`.
 - Pick a licence: no `LICENSE` file and no `license` field in `pyproject.toml`.
