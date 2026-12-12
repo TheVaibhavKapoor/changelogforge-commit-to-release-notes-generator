@@ -4,6 +4,10 @@
 
 ### Added
 
+- `[sections]` type names are case-insensitive, so `Feat` matches `feat`.
+- A config that would merge two sections is refused with exit 2: types that
+  share a title, a section named `Breaking Changes`, an `other_title` that
+  repeats either, and one type listed twice.
 - `changelogforge generate --from REF --to REF` reads a local git range and
   writes release notes as markdown or JSON, offline.
 - Conventional Commit parsing: type, scope, `!` and `BREAKING CHANGE:` footers,
@@ -16,9 +20,82 @@
   `ignore`d commit types, `other_title` and `repo_url`; `--repo-url` wins.
 - `changelogforge check --from --to` lists commits that are not a Conventional
   Commit of a configured type and exits 1; a clean range exits 0.
+- `generate --changelog CHANGELOG.md` inserts the release above the older ones,
+  refuses a version that is already listed, and supports `--release-version`,
+  `--date` and `--dry-run`.
+- `--from` is optional: the newest tag before `--to` is used, and an ambiguous
+  or missing tag exits 2 with the tag names instead of guessing.
+- A leading `## [Unreleased]` section keeps its place at the top; the new
+  release is inserted after it.
+- `--to` defaults to `HEAD`, so `changelogforge generate` alone writes the
+  notes for everything since the newest tag.
+- `changelogforge check --json` prints the problems as one JSON document on
+  stdout with nothing on stderr, and keeps the 1/0 exit codes.
+- `generate --changelog FILE --unreleased` rewrites the body of the
+  `[Unreleased]` section from the newest tag to `--to`, adding the section when
+  the file has none; a second run leaves the file byte-identical, and a range
+  with nothing to report leaves the file alone.
 
 ### Fixed
 
+- A fenced code block in `CHANGELOG.md` is no longer read as structure: a
+  `## [1.0.0]` shown as an example used to block a real release 1.0.0 as a
+  duplicate, a release could be inserted in the middle of the fence, and
+  `--unreleased` could end the section at the example heading and replace the
+  text after it. Fenced lines (``` or `~~~`) are now skipped by the release
+  scan, the duplicate check and the `[Unreleased]` bounds.
+- `--dry-run` printed the changelog without the leading UTF-8 BOM that the real
+  write restores, so `generate --changelog CHANGELOG.md --dry-run > CHANGELOG.md`
+  silently dropped it. The dry run now prints exactly the bytes a write would
+  store, BOM and line endings included, as UTF-8 bytes whatever stdout's
+  encoding is.
+- Config text that could restructure the changelog is refused with exit 2: a
+  section title or `other_title` with a line break used to write a fake
+  `## [9.9.9] - 2026-12-31` heading into `CHANGELOG.md` (and the duplicate
+  check then believed 9.9.9 was released), and a `repo_url` or `--repo-url`
+  with a space or line break split the commit link and spilled the rest of
+  the value into the file as text. Both now exit 2 with the file name and
+  leave the changelog byte-identical.
+- `ignore` matches a commit type in any case, like `[sections]` does:
+  `ignore = ["Chore"]` used to drop nothing, so those commits still appeared
+  under Other Changes and `check` flagged them as unknown types. Entries are
+  now lowercased and matched against the lowercased commit type, and a blank
+  entry such as `ignore = ["chore", ""]` is rejected with exit 2 instead of
+  being skipped silently.
+- A `BREAKING CHANGE:` note no longer stops after its first line: the wrapped
+  lines below it are kept until the next commit-footer token or a blank line,
+  so the release notes carry the whole note instead of half of it.
+- `--release-version` is checked before the changelog is touched: a value with
+  a newline, a stray bracket or nothing in it used to be written into the
+  heading verbatim, so `0.2.0]` plus a newline could split it into a fake
+  second release heading. Such a value now exits 2 with a message and leaves
+  the file byte-identical; a `[...]`-wrapped value is unwrapped instead of
+  becoming `## [[...]]`.
+- A `\x1f` inside a commit subject no longer truncates the subject and pushes
+  the remaining fields out of place; the whole message is read as one field and
+  split into subject and body after cleaning. A control character between two
+  words now reads as a space instead of joining them.
+- `--changelog` keeps a CRLF file as CRLF: the file is now read and written as
+  bytes instead of through universal-newline translation, which used to rewrite
+  every line ending to LF.
+- A release heading with a compare link or a bracketed date no longer slips
+  past duplicate detection: `## [1.0.0](compare-url) (2024-01-02)` and
+  `## 1.0.0 (2024-01-02)` are recognised as the version they name, so a second
+  section for that version is refused instead of written.
+- A `CHANGELOG.md` that is not valid UTF-8 no longer ends in a traceback: it is
+  refused with one line on stderr naming the file and the byte, exit 1, and the
+  file is left byte-identical.
+- A leading UTF-8 BOM no longer hides the title, which made `--unreleased`
+  insert the section above `# Changelog`; the BOM is kept at the start of the
+  file.
 - A commit message containing a field or record separator (`\x1f`, NUL) no
   longer aborts the run: control characters are stripped from the subject and
-  body, and only the body is split off with the remaining separator.
+  body, and only the body is split off with the remaining separator. A title
+  followed by an intro paragraph keeps that paragraph with the title, so a
+  release or `[Unreleased]` section is no longer written between them.
+- `--changelog` and `--output` no longer truncate the target before the new
+  content is ready: the file is written to a temporary file beside it, synced
+  and renamed into place. A failed write (full disk, an I/O error) now exits 1
+  with the old file byte-identical and no temporary file left behind, keeps
+  the permissions of the file it replaces, and follows a symlinked
+  `CHANGELOG.md` instead of replacing the link with a regular file.

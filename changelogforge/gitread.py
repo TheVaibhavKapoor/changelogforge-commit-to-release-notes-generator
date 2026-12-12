@@ -18,20 +18,39 @@ LOG_FIELDS = (
     ("sha", "%H"),
     ("short_sha", "%h"),
     ("parents", "%P"),
-    ("subject", "%s"),
     ("author", "%an"),
     ("date", "%aI"),
-    ("body", "%b"),
+    ("message", "%B"),
 )
 LOG_FORMAT = FIELD_SEP.join(placeholder for _name, placeholder in LOG_FIELDS)
 
 # C0 controls other than tab and newline only ever arrive inside a commit
-# message; they cannot be rendered and would collide with our separators.
+# message; they cannot be rendered and would collide with our separators. The
+# whole message is the last field of a record, so a separator inside it cannot
+# shift the fields around it, and cleaning happens before subject/body are
+# split apart.
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f]")
+_CONTROL_BETWEEN_WORDS = re.compile(r"(?<=\S)[\x00-\x08\x0b-\x1f](?=\S)")
 
 
 def _clean(text: str) -> str:
+    text = _CONTROL_BETWEEN_WORDS.sub(" ", text)
     return _CONTROL.sub("", text)
+
+
+def _split_message(message: str) -> tuple[str, str]:
+    """Split a commit message the way git reports ``%s`` and ``%b``.
+
+    The first paragraph is the subject, with its lines joined by single
+    spaces; everything after the blank line that ends it is the body.
+    """
+    lines = message.strip("\n").split("\n")
+    end = 0
+    while end < len(lines) and lines[end].strip():
+        end += 1
+    subject = " ".join(line.strip() for line in lines[:end])
+    body = "\n".join(lines[end:]).strip("\n")
+    return subject, body
 
 
 class GitError(Exception):
@@ -69,6 +88,56 @@ def rev_parse(repo: Path, ref: str) -> str:
         raise GitError(f"cannot resolve git ref '{ref}': {exc}") from exc
 
 
+def _describe(repo: Path, ref: str) -> str | None:
+    """Return the newest tag reachable from ``ref``, or None when there is none."""
+    try:
+        return _git(repo, ["describe", "--tags", "--abbrev=0", ref]).strip() or None
+    except GitError as exc:
+        if "No names found" in str(exc) or "cannot describe" in str(exc):
+            return None
+        if "unknown revision" in str(exc) or "ambiguous argument" in str(exc):
+            return None
+        if "Not a valid object name" in str(exc):
+            return None
+        raise
+
+
+def previous_tag(repo: Path, to_ref: str) -> str:
+    """Return the newest tag before ``to_ref``, so ``tag..to_ref`` is the next release.
+
+    Raises ``GitError`` when there is no such tag, or when more than one tag
+    points at it, so the caller can ask for an explicit ``--from``.
+    """
+    repo = Path(repo)
+    tip = rev_parse(repo, to_ref)
+    tag = _describe(repo, to_ref)
+    if tag is None:
+        raise GitError(f"no tag is reachable from '{to_ref}'; pass --from explicitly")
+
+    if rev_parse(repo, tag) == tip:
+        try:
+            tag = _describe(repo, f"{to_ref}^")
+        except GitError as exc:
+            raise GitError(f"cannot look for the previous tag before '{to_ref}': {exc}") from exc
+        if tag is None:
+            raise GitError(
+                f"'{to_ref}' is the only tag reachable from it; pass --from explicitly"
+            )
+
+    candidates = _tags_at(repo, tag)
+    if len(candidates) > 1:
+        listed = ", ".join(candidates)
+        raise GitError(
+            f"more than one tag points at the previous release ({listed}); pass --from explicitly"
+        )
+    return tag
+
+
+def _tags_at(repo: Path, tag: str) -> list[str]:
+    sha = rev_parse(repo, tag)
+    return [name for name in _git(repo, ["tag", "--points-at", sha]).split() if name]
+
+
 def read_history(
     repo: Path,
     from_ref: str,
@@ -95,8 +164,9 @@ def read_history(
         if len(fields) != len(LOG_FIELDS):
             raise GitError("unexpected git log output; the repository may need 'git gc' or git is broken")
         record_fields = dict(zip((name for name, _ in LOG_FIELDS), fields))
-        subject = _clean(record_fields["subject"]).strip()
-        body = _clean(record_fields["body"]).strip()
+        subject, body = _split_message(_clean(record_fields["message"]))
+        subject = subject.strip()
+        body = body.strip()
         parents = record_fields["parents"]
         is_merge = len([p for p in parents.split() if p]) > 1
         if is_merge and not include_merges:

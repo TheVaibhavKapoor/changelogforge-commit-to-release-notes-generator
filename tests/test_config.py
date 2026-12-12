@@ -92,3 +92,141 @@ def test_blank_section_title_is_rejected(repo):
     write(repo, '[sections]\nfeat = "  "\n')
     with pytest.raises(ConfigError):
         load_config(repo)
+
+
+def test_two_types_with_one_title_are_rejected(repo):
+    write(repo, '[sections]\nfeat = "Changes"\nfix = "Changes"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    message = str(error.value)
+    assert "feat" in message and "fix" in message
+    assert "Changes" in message
+
+
+def test_a_section_cannot_take_the_breaking_changes_title(repo):
+    write(repo, '[sections]\nfeat = "Breaking Changes"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    assert "Breaking Changes" in str(error.value)
+
+
+def test_a_section_cannot_take_the_other_changes_title(repo):
+    write(repo, '[sections]\nfeat = "Other Changes"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    assert "Other Changes" in str(error.value)
+
+
+def test_other_title_cannot_collide_with_a_section(repo):
+    write(repo, '[sections]\nfeat = "Features"\nother_title = "Features"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    assert "Features" in str(error.value)
+
+
+def test_other_title_cannot_be_breaking_changes(repo):
+    write(repo, 'other_title = "Breaking Changes"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    assert "Breaking Changes" in str(error.value)
+
+
+def test_blank_section_type_is_rejected(repo):
+    write(repo, '[sections]\n"  " = "Features"\n')
+    with pytest.raises(ConfigError):
+        load_config(repo)
+
+
+def test_section_types_are_read_case_insensitively(repo):
+    write(repo, '[sections]\nFeat = "Features"\nFIX = "Fixes"\n')
+    config = load_config(repo)
+    assert config.sections == (("feat", "Features"), ("fix", "Fixes"))
+
+
+def test_two_types_differing_only_in_case_are_rejected(repo):
+    write(repo, '[sections]\nfeat = "Features"\nFeat = "New"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    assert "feat" in str(error.value)
+
+
+def test_ignore_types_are_read_case_insensitively(repo):
+    write(repo, 'ignore = ["Chore", " CI ", "Docs"]\n')
+    config = load_config(repo)
+    assert config.ignore == frozenset({"chore", "ci", "docs"})
+
+
+def test_ignore_entries_share_the_case_of_their_section(repo):
+    write(repo, 'ignore = ["Docs"]\n\n[sections]\nDOCS = "Documentation"\n')
+    config = load_config(repo)
+    assert config.known_types == {"docs"}
+
+
+def test_blank_ignore_entry_is_rejected(repo):
+    write(repo, 'ignore = ["chore", "  "]\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    message = str(error.value)
+    assert "ignore" in message
+    assert "blank" in message
+
+
+def test_a_section_title_with_a_line_break_is_rejected(repo):
+    write(repo, '[sections]\nfix = "Fixes\\n## [9.9.9] - 2026-12-31"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    message = str(error.value)
+    assert "fix" in message
+    assert "one line" in message
+
+
+def test_a_section_title_with_a_carriage_return_is_rejected(repo):
+    write(repo, '[sections]\nfix = "Fixes\\r\\n## [9.9.9] - 2026-12-31"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    assert "one line" in str(error.value)
+
+
+def test_a_section_title_with_a_tab_is_rejected(repo):
+    write(repo, '[sections]\nfix = "Fixes\\tand more"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    assert "control character" in str(error.value)
+
+
+def test_other_title_with_a_line_break_is_rejected(repo):
+    write(repo, 'other_title = "Else\\n## [7.7.7] - 2026-12-31"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    message = str(error.value)
+    assert "other_title" in message
+    assert "one line" in message
+
+
+def test_repo_url_with_a_line_break_is_rejected(repo):
+    write(repo, 'repo_url = "https://example.com/acme/app\\n## [8.8.8] - 2026-12-31"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    message = str(error.value)
+    assert "repo_url" in message
+    assert "one URL" in message
+
+
+def test_repo_url_with_a_space_is_rejected(repo):
+    write(repo, 'repo_url = "https://example.com/acme app"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    assert "space" in str(error.value)
+
+
+def test_ordinary_titles_and_urls_are_still_accepted(repo):
+    write(
+        repo,
+        'repo_url = "https://example.com/acme/app.git"\n'
+        'other_title = "Everything Else"\n\n'
+        '[sections]\nfix = "Bug Fixes (core) & API: 2nd pass"\n',
+    )
+    config = load_config(repo)
+    assert config.sections == (("fix", "Bug Fixes (core) & API: 2nd pass"),)
+    assert config.other_title == "Everything Else"
+    assert config.repo_url == "https://example.com/acme/app.git"

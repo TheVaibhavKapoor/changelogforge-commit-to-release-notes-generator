@@ -22,14 +22,21 @@ In scope now:
 - Merge commits skipped by default, `--include-merges` to keep them.
 - `.changelogforge.toml` (or `--config`) for section titles/order, ignored
   types and `repo_url`; `changelogforge check` lists commits with no known type.
+- Inserting a release into an existing `CHANGELOG.md` (`--changelog`), refusing
+  versions already listed, with `--dry-run`.
+- Refreshing the `[Unreleased]` section in that file from the newest tag to
+  `--to` (`--unreleased`), idempotently.
+- Picking the start ref from the newest tag before `--to` when `--from` is
+  omitted, and reporting an ambiguous or missing tag instead of guessing.
 - Documented exit codes: 0 ok, 1 write failure or check problems, 2 bad
   arguments, bad config or bad ref.
 
 Out of scope for now:
 
 - Any AI/LLM rewriting of commit messages and any paid API.
-- Automatic tag discovery, GitHub API lookups, publishing to PyPI.
-- Editing an existing `CHANGELOG.md` (Phase 3).
+- GitHub API lookups, compare-view links, publishing to PyPI.
+- Rewriting or reordering existing changelog sections. Only the body of the
+  `[Unreleased]` section is rewritten; every other section is left as it is.
 
 ## Architecture
 
@@ -40,9 +47,12 @@ Out of scope for now:
 - `changelogforge/gitread.py`: the only module that shells out. Runs
   `git rev-parse --verify` to validate refs, then `git log -z` with a
   `\x1f`-separated format, with a 60s timeout, and raises `GitError` carrying
-  git's own message.
+  git's own message. `previous_tag` uses `git describe --tags --abbrev=0` and
+  `git tag --points-at`.
 - `changelogforge/render.py`: section ordering and markdown/JSON rendering.
   Breaking commits appear once, under Breaking Changes.
+- `changelogforge/changelog.py`: pure text function `insert_release` that puts
+  a new section above the older releases and refuses a duplicate version.
 - `changelogforge/config.py`: reads `.changelogforge.toml` with `tomllib`
   (optional `tomli` on 3.10), validates keys and types, raises `ConfigError`.
 - `changelogforge/cli.py`: argparse entry point (`generate`, `check`),
@@ -62,6 +72,9 @@ Out of scope for now:
 - A config file needs `tomllib` (3.11+) or `tomli` on 3.10; there is no runtime
   dependency, so on 3.10 without tomli the tool exits 2 with that message.
 - The `--from` ref is excluded and `--to` included, matching `git log A..B`.
+- Two tags on one commit make the previous release ambiguous; the run stops
+  with both names rather than picking one, because a wrong range silently
+  produces wrong notes.
 
 ## Phase 1: Offline CLI over a tag range
 
@@ -94,8 +107,194 @@ Acceptance: a repo with a config file renders custom section titles, and
 
 Goal: prepend a release to an existing `CHANGELOG.md` without duplicates.
 
-- [ ] `--changelog CHANGELOG.md` inserts `## [v1.1.0] - YYYY-MM-DD` above older releases.
-- [ ] Refuse to write when the version heading already exists (idempotent reruns).
-- [ ] Tests first for insertion position and duplicate refusal.
+- [x] `--changelog CHANGELOG.md` inserts `## [v1.1.0] - YYYY-MM-DD` above older releases.
+- [x] Refuse to write when the version heading already exists (idempotent reruns).
+- [x] The heading is read for the version it names, so a compare link or a
+      bracketed date (`## [1.0.0](compare-url) (2024-01-02)`, `## 1.0.0 (2024-01-02)`)
+      no longer hides an existing release and a duplicate is still refused.
+- [x] `--release-version`, `--date` and `--dry-run` pin the heading and make the write inspectable.
+- [x] `--from` is optional: the newest tag before `--to` is used, and an ambiguous or missing tag is reported instead of guessed.
+- [x] Tests first for insertion position, duplicate refusal, dry run and tag discovery.
 
 Acceptance: running twice on the same range leaves the file byte-identical.
+
+## Phase 4: Head defaults and machine-readable checks
+
+Goal: the two most common invocations work without flags, and CI can parse
+`check` output.
+
+- [x] `--to` defaults to `HEAD`, so `changelogforge generate` is newest tag .. HEAD.
+- [x] `changelogforge check --json` prints `from`, `to`, `commit_count`,
+      `problem_count` and `problems[]` on stdout with an empty stderr.
+- [x] Tests first for the default end ref (generate, check, `--changelog`).
+- [x] README samples taken from real runs; one behaviour change documented:
+      `--to` is no longer required.
+
+Acceptance: `changelogforge generate` in a tagged repo prints notes for HEAD,
+and `changelogforge check --from v1.0.0 --json | jq .problem_count` works.
+
+## Phase 5: Keeping `[Unreleased]` in sync
+
+Goal: a CI job can refresh the unreleased section on every push without
+producing a diff it did not mean to.
+
+- [x] `generate --changelog FILE --unreleased` rewrites the body of the
+      `[Unreleased]` section from the newest tag (or `--from`) to `--to`.
+- [x] Running it twice on the same history leaves the file byte-identical.
+- [x] A file without the section gets one above its newest release; CRLF files
+      stay CRLF; nested `###` subsections are replaced, not appended.
+- [x] `--release-version` and `--date` are refused with `--unreleased`, and
+      `--unreleased` without `--changelog` exits 2.
+- [x] A range with no user-facing changes leaves the file untouched and says so
+      on stderr.
+
+Acceptance: `changelogforge generate --changelog CHANGELOG.md --unreleased` in
+a tagged repo fills the section, and a second run changes nothing.
+
+## Phase 6: Changelog files that were written on another platform
+
+Goal: a `CHANGELOG.md` from a Windows or BOM-editing machine survives a run
+unchanged apart from the new section.
+
+- [x] A CRLF file stays CRLF; the file is read and written as bytes instead of
+      through universal-newline translation.
+- [x] A file that is not valid UTF-8 exits 1 with one stderr line naming the
+      file and the byte, and is left byte-identical instead of a traceback.
+- [x] A leading UTF-8 BOM is kept, and no longer hides the title from
+      `--unreleased`.
+- [x] A title followed by an intro paragraph keeps the paragraph with the
+      title; release and `[Unreleased]` sections go below it.
+
+Acceptance: `changelogforge generate --changelog CHANGELOG.md --release-version
+v1.1.0` on a BOM + CRLF file leaves every original byte intact and adds the
+release below the intro; a Latin-1 file is refused without being touched.
+
+## Phase 7: Writes that cannot truncate the changelog
+
+Goal: a run that fails while writing leaves the existing `CHANGELOG.md` exactly
+as it was, whichever platform it came from.
+
+- [x] `--changelog`, `--unreleased` and `--output` write to a temporary file in
+      the target directory, `fsync` it and `os.replace` it into place, so the
+      old file is never truncated by a failed write.
+- [x] A failure during that write exits 1 with `changelogforge: cannot write
+      FILE: ...` on stderr, leaves no `.tmp` file and leaves the old bytes
+      unchanged.
+- [x] The replacement keeps the permissions of the file it replaces; a new
+      `--output` file gets `0o666` minus the umask.
+- [x] A symlinked `CHANGELOG.md` keeps its link and the file it points at is
+      the one replaced.
+
+Acceptance: `changelogforge generate --changelog CHANGELOG.md --release-version
+v1.1.0` on a `0640` file keeps `0640`; injecting a failing `os.replace` or
+`os.fsync` exits 1 with the old file byte-identical and no temporary file left.
+
+## Phase 8: Config sections that cannot silently merge
+
+Goal: a `.changelogforge.toml` that would put two kinds of change in one
+section is refused with the two type names, instead of merging them.
+
+- [x] Two commit types with the same section title are rejected with exit 2;
+      the message names both types and the title.
+- [x] A section titled `Breaking Changes`, or `other_title = "Breaking
+      Changes"`, is rejected: that heading belongs to breaking commits.
+- [x] `other_title` may not repeat a section title, and a type may not be
+      listed twice, including two spellings that differ only in case.
+- [x] Section type names are lowercased, so `Feat` and `feat` both match a
+      `feat` commit (before this they fell into `other_title`).
+
+Acceptance: `changelogforge generate` with `[sections] feat = "Changes"` and
+`fix = "Changes"` exits 2 naming `feat` and `fix`; with `Feat = "Shiny"` the
+`feat` commits appear under `## Shiny`.
+
+## Phase 9: Headings and notes that keep all their text
+
+Goal: nothing the user typed is dropped or split when it reaches the file.
+
+- [x] A wrapped `BREAKING CHANGE:` note keeps the lines below it, joined with
+      single spaces, until the next commit-footer token (`Refs: #12`) or a
+      blank line.
+- [x] `--release-version` must be one line: a newline, a carriage return, a
+      stray `[`/`]`, a control character or an empty value exits 2 with a
+      message naming the flag, before the changelog is read.
+- [x] A value already wrapped in brackets is unwrapped, so `[v1.1.0]` writes
+      `## [v1.1.0]` and never `## [[v1.1.0]]`.
+- [x] Tests first: 3 parser cases and 5 CLI cases, including the file staying
+      byte-identical when the version is refused.
+
+Acceptance: `generate --changelog` with `--release-version "[v0.2.0]"` writes
+`## [v0.2.0] - DATE`, a release-version containing a newline exits 2 and
+changes nothing, and a commit with a two-line breaking note renders both lines.
+
+## Phase 10: `ignore` matched the way `[sections]` is matched
+
+Goal: a type listed in `ignore` is dropped whatever its case, and an entry
+that cannot name a type is refused instead of silently ignored.
+
+- [x] `ignore` entries are lowercased and stripped, so `ignore = ["Chore"]`,
+      `["chore"]` and `[" CHORE "]` all drop `chore` commits and all count as
+      a known type for `check`.
+- [x] A blank `ignore` entry (`["chore", ""]`, `["  "]`) exits 2 with a
+      message naming `ignore` and an example, instead of being skipped.
+- [x] Tests first: 3 config cases and 2 CLI cases (a dropped `chore` commit in
+      any case, and `check` accepting `DOCS` as known).
+
+Acceptance: with `ignore = ["Chore"]` in `.changelogforge.toml`,
+`changelogforge generate` shows no chore commit, and
+`ignore = ["chore", "  "]` exits 2 naming `ignore`.
+
+## Phase 11: config and `--repo-url` text that can break the changelog
+
+Goal: no config value can plant a release heading or a broken commit link in
+`CHANGELOG.md`.
+
+- [x] A section title or `other_title` containing a line break or another
+      control character exits 2 with the file name, instead of writing a
+      `## [9.9.9] - 2026-12-31` heading that the duplicate check then treats
+      as a real release.
+- [x] `repo_url` in the config, and `--repo-url`, are refused with exit 2 when
+      they contain a space or a line break, which would end the markdown link
+      and spill the rest of the value into the file as text.
+- [x] Titles and URLs that are ordinary (punctuation, `&`, `:`, `.git`, `)`)
+      still load, so the check has no false positives.
+- [x] Tests first: 7 config cases and 3 CLI cases, including the file staying
+      byte-identical when the value is refused.
+
+Acceptance: `[sections] fix = "Fixes\n## [9.9.9] ..."` exits 2, the file is
+unchanged, and `--repo-url "https://example.com/acme app"` exits 2 with
+`--repo-url` on stderr and nothing on stdout.
+
+## Phase 12: a fenced code block in `CHANGELOG.md` is text, not structure
+
+Goal: a changelog that shows its own format in a code fence keeps working;
+the example headings in it are never treated as releases.
+
+- [x] A `## [1.0.0]` line inside a fenced block no longer blocks a release
+      1.0.0 as a duplicate, and the new section is not inserted inside the
+      fence.
+- [x] `--unreleased` neither picks a fenced `## [Unreleased]` as the section
+      nor stops a real section at a fenced heading; the fence's contents stay.
+- [x] Both fence characters work (``` and `~~~`), a longer fence may contain a
+      shorter one, and headings after a closed fence still count.
+- [x] Tests first: 8 cases in `tests/test_changelog.py`, 6 red on the old
+      reader.
+
+Acceptance: `changelogforge generate --changelog CHANGELOG.md` on a file whose
+intro shows a fenced `## [v0.0.1]` example inserts v0.0.1 above the real
+releases and leaves the example block untouched.
+
+## Phase 13: `--dry-run` prints exactly the bytes a write stores
+
+Goal: the dry run stops being a close-enough rendering — a redirect of it over
+the file produces the same file the tool itself would write.
+
+- [x] `generate --changelog FILE --dry-run` prints the leading UTF-8 BOM when
+      the file has one, instead of dropping it, and keeps CRLF line endings.
+- [x] `generate --changelog FILE --unreleased --dry-run` does the same.
+- [x] The output is written as UTF-8 bytes, so a non-UTF-8 locale cannot fail
+      the dry run or change what is printed.
+- [x] Tests first: 3 cases in `tests/test_cli.py`, all red on the old code; one
+      compares the dry-run bytes with the file a real write produces.
+
+Acceptance: on a BOM + CRLF changelog, `--dry-run` output and the file after a
+real run are byte-identical, and `--dry-run` still writes nothing.

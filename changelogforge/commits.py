@@ -10,7 +10,8 @@ CONVENTIONAL_RE = re.compile(
 )
 PR_SUFFIX_RE = re.compile(r"^(?P<desc>.*?)\s*\(#(?P<pr>\d+)\)$")
 MERGE_PR_RE = re.compile(r"^Merge pull request #(?P<pr>\d+)\b")
-BREAKING_FOOTER_RE = re.compile(r"^BREAKING[ -]CHANGE:\s*(?P<note>.*)$", re.IGNORECASE | re.MULTILINE)
+BREAKING_FOOTER_RE = re.compile(r"^BREAKING[ -]CHANGE:[ \t]*(?P<note>.*)$", re.IGNORECASE)
+FOOTER_TOKEN_RE = re.compile(r"^[A-Za-z][A-Za-z-]*(?::[ \t]| #)")
 
 
 @dataclass(frozen=True)
@@ -31,10 +32,25 @@ class Commit:
 
 
 def _breaking_note(body: str) -> str | None:
-    match = BREAKING_FOOTER_RE.search(body or "")
-    if not match:
-        return None
-    return match.group("note").strip() or None
+    """The BREAKING CHANGE note, with its wrapped lines kept.
+
+    The note runs to the next commit-footer token (``Refs: #12``) or a blank
+    line, so a wrapped note is not cut off after its first line.
+    """
+    lines = (body or "").splitlines()
+    for index, line in enumerate(lines):
+        match = BREAKING_FOOTER_RE.match(line)
+        if not match:
+            continue
+        parts = [match.group("note").strip()]
+        for follow in lines[index + 1 :]:
+            text = follow.strip()
+            if not text or FOOTER_TOKEN_RE.match(text):
+                break
+            parts.append(text)
+        note = " ".join(part for part in parts if part)
+        return note or None
+    return None
 
 
 def parse_commit(
