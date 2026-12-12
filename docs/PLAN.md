@@ -263,3 +263,22 @@ Goal: no config value can plant a release heading or a broken commit link in
 Acceptance: `[sections] fix = "Fixes\n## [9.9.9] ..."` exits 2, the file is
 unchanged, and `--repo-url "https://example.com/acme app"` exits 2 with
 `--repo-url` on stderr and nothing on stdout.
+
+## Phase 12: a fenced code block in `CHANGELOG.md` is text, not structure
+
+Goal: a changelog that shows its own format in a code fence keeps working;
+the example headings in it are never treated as releases.
+
+- [x] A `## [1.0.0]` line inside a fenced block no longer blocks a release
+      1.0.0 as a duplicate, and the new section is not inserted inside the
+      fence.
+- [x] `--unreleased` neither picks a fenced `## [Unreleased]` as the section
+      nor stops a real section at a fenced heading; the fence's contents stay.
+- [x] Both fence characters work (``` and `~~~`), a longer fence may contain a
+      shorter one, and headings after a closed fence still count.
+- [x] Tests first: 8 cases in `tests/test_changelog.py`, 6 red on the old
+      reader.
+
+Acceptance: `changelogforge generate --changelog CHANGELOG.md` on a file whose
+intro shows a fenced `## [v0.0.1]` example inserts v0.0.1 above the real
+releases and leaves the example block untouched.

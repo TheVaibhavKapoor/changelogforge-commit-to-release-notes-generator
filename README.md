@@ -365,6 +365,12 @@ Errors go to stderr; stdout stays empty so the output can be piped.
   with exit 1 and left untouched, and a leading UTF-8 BOM is kept as it was.
 - A file whose title is followed by an intro paragraph keeps that paragraph
   with the title; the new section goes below it, never between the two.
+- A `##` line inside a fenced code block (``` or `~~~`, closed on the same
+  character with at least as many of them) is an example, not a release: it
+  neither blocks a release of that version nor becomes an insertion point or
+  the end of a section. An unclosed fence runs to the end of the file, so
+  headings after it are text; an indented four-space code block is not
+  recognised and its `##` lines still read as headings.
 - Control characters (`\x00`–`\x1f`) other than tab and newline are stripped
   from a commit message before rendering, so a message that contains one cannot
   break the reader or the markdown output. A control character sitting between

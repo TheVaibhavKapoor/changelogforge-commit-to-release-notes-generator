@@ -7,6 +7,7 @@ import re
 DEFAULT_TITLE = "# Changelog"
 
 _HEADING = re.compile(r"^##\s+(.+?)\s*$")
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
 
 class ChangelogError(Exception):
@@ -44,28 +45,58 @@ def _is_unreleased(line: str) -> bool:
     return version is not None and normalize_version(version).lower() == "unreleased"
 
 
+def _fenced_lines(lines: list[str]) -> set[int]:
+    """Indexes of lines inside a fenced code block, the fence lines included.
+
+    A changelog often shows the format it follows in a fence, and a ``## ``
+    line in there is an example, not a release. Follows the CommonMark rule:
+    a fence closes only on the same character, at least as long, with nothing
+    but spaces after it; an unclosed fence runs to the end of the file.
+    """
+    fenced: set[int] = set()
+    fence: str | None = None
+    for index, line in enumerate(lines):
+        match = _FENCE.match(line)
+        if fence is None:
+            if match:
+                fence = match.group(1)
+                fenced.add(index)
+            continue
+        fenced.add(index)
+        if (
+            match
+            and match.group(1)[0] == fence[0]
+            and len(match.group(1)) >= len(fence)
+            and not line[match.end():].strip()
+        ):
+            fence = None
+    return fenced
+
+
 def _insert_index(lines: list[str]) -> int:
     """Index of the newest existing release heading, or just below the title.
 
     A leading ``## [Unreleased]`` section keeps its place at the top, so the
     new release goes after it rather than above it.
     """
+    fenced = _fenced_lines(lines)
     for index, line in enumerate(lines):
-        if line.startswith("## "):
-            if not _is_unreleased(line):
-                return index
-            for later in range(index + 1, len(lines)):
-                if lines[later].startswith("## "):
-                    return later
-            return len(lines)
+        if index in fenced or not line.startswith("## "):
+            continue
+        if not _is_unreleased(line):
+            return index
+        for later in range(index + 1, len(lines)):
+            if later not in fenced and lines[later].startswith("## "):
+                return later
+        return len(lines)
     for index, line in enumerate(lines):
         if line.startswith("# "):
             below = index + 1
             while below < len(lines) and not lines[below].strip():
                 below += 1
-            if below < len(lines) and not lines[below].startswith("#"):
+            if below < len(lines) and below not in fenced and not lines[below].startswith("#"):
                 # The title's intro paragraph belongs with the title.
-                while below < len(lines) and lines[below].strip():
+                while below < len(lines) and lines[below].strip() and below not in fenced:
                     below += 1
             return below
     return 0
@@ -77,12 +108,14 @@ def _section_span(lines: list[str], is_wanted) -> tuple[int, int] | None:
     The section runs up to the next ``## `` heading or the end of the file,
     so a nested ``###`` subsection stays inside it.
     """
+    fenced = _fenced_lines(lines)
     for index, line in enumerate(lines):
-        if line.startswith("## ") and is_wanted(line):
-            for later in range(index + 1, len(lines)):
-                if lines[later].startswith("## "):
-                    return index, later
-            return index, len(lines)
+        if index in fenced or not line.startswith("## ") or not is_wanted(line):
+            continue
+        for later in range(index + 1, len(lines)):
+            if later not in fenced and lines[later].startswith("## "):
+                return index, later
+        return index, len(lines)
     return None
 
 
@@ -142,11 +175,14 @@ def insert_release(existing: str, *, version: str, date: str, body: str) -> str:
     lines = existing.replace("\r\n", "\n").splitlines()
 
     wanted = normalize_version(version).lower()
-    for number, line in enumerate(lines, start=1):
+    fenced = _fenced_lines(lines)
+    for index, line in enumerate(lines):
+        if index in fenced:
+            continue
         listed = heading_version(line)
         if listed is not None and normalize_version(listed).lower() == wanted:
             raise ChangelogError(
-                f"version {listed} already has a section at line {number}; "
+                f"version {listed} already has a section at line {index + 1}; "
                 "remove it first to regenerate it"
             )
 

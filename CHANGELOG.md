@@ -38,6 +38,12 @@
 
 ### Fixed
 
+- A fenced code block in `CHANGELOG.md` is no longer read as structure: a
+  `## [1.0.0]` shown as an example used to block a real release 1.0.0 as a
+  duplicate, a release could be inserted in the middle of the fence, and
+  `--unreleased` could end the section at the example heading and replace the
+  text after it. Fenced lines (``` or `~~~`) are now skipped by the release
+  scan, the duplicate check and the `[Unreleased]` bounds.
 - Config text that could restructure the changelog is refused with exit 2: a
   section title or `other_title` with a line break used to write a fake
   `## [9.9.9] - 2026-12-31` heading into `CHANGELOG.md` (and the duplicate

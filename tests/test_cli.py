@@ -1012,3 +1012,18 @@ def test_repo_url_with_a_space_is_refused(release_repo, capsys):
     assert code == 2
     assert "space" in captured.err
     assert captured.out == ""
+
+
+def test_a_fenced_example_does_not_block_a_release(release_repo, tmp_path):
+    target = tmp_path / "CHANGELOG.md"
+    example = "```markdown\n## [v1.1.0] - 2020-01-01\n\n- an example\n```\n"
+    target.write_text(
+        f"# Changelog\n\nWrite entries like this:\n\n{example}\n"
+        "## [v1.0.0] - 2026-01-02\n\n### Features\n\n- first release\n",
+        encoding="utf-8",
+    )
+    code = generate_into_changelog(release_repo, target, "--date", "2026-02-03")
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert f"# Changelog\n\nWrite entries like this:\n\n{example}" in text
+    assert text.index("## [v1.1.0] - 2026-02-03") < text.index("## [v1.0.0]")

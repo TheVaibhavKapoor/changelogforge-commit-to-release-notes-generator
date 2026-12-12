@@ -196,3 +196,88 @@ def test_a_linked_heading_does_not_block_a_different_version():
     )
     result = insert_release(text, version="v1.1.0", date="2026-02-03", body=BODY)
     assert result.index("## [v1.1.0] - 2026-02-03") < result.index("## [1.0.0]")
+
+
+# A fenced code block is text, not structure. A changelog that documents the
+# format with an example heading must not gain a release inside that example.
+
+FENCED_EXAMPLE = """# Changelog
+
+Entries look like this:
+
+```markdown
+## [v0.0.1] - 2020-01-01
+
+### Features
+
+- an example
+```
+"""
+
+
+def test_a_fenced_heading_does_not_block_a_matching_version():
+    text = FENCED_EXAMPLE + "\n## [v1.0.0] - 2026-01-02\n\n- real release\n"
+    result = insert_release(text, version="v0.0.1", date="2026-02-03", body=BODY)
+    assert result.startswith(FENCED_EXAMPLE)
+    assert result.index("## [v0.0.1] - 2026-02-03") < result.index("## [v1.0.0]")
+
+
+def test_a_release_is_not_inserted_inside_a_fence():
+    text = FENCED_EXAMPLE + "\n## [v1.0.0] - 2026-01-02\n\n- real release\n"
+    result = insert_release(text, version="v1.1.0", date="2026-02-03", body=BODY)
+    assert result.index("## [v1.1.0] - 2026-02-03") < result.index("## [v1.0.0]")
+    # Everything between the fences is still one untouched code block.
+    opening = result.index("```markdown")
+    closing = result.index("```", opening + 3)
+    assert result.index("- an example") < closing
+    assert "## [v1.1.0] - 2026-02-03" not in result[opening:closing]
+
+
+def test_a_tilde_fence_is_ignored_too():
+    text = (
+        "# Changelog\n\n~~~\n## [v0.0.1] - 2020-01-01\n~~~\n\n"
+        "## [v1.0.0] - 2026-01-02\n\n- real release\n"
+    )
+    result = insert_release(text, version="v0.0.1", date="2026-02-03", body=BODY)
+    assert "# Changelog\n\n~~~\n## [v0.0.1] - 2020-01-01\n~~~\n" in result
+    assert result.index("## [v0.0.1] - 2026-02-03") < result.index("## [v1.0.0]")
+
+
+def test_a_longer_fence_can_contain_a_shorter_one():
+    block = "````markdown\n```\n## [v0.0.1] - 2020-01-01\n```\n````\n"
+    text = f"# Changelog\n\n{block}\n## [v1.0.0] - 2026-01-02\n\n- real release\n"
+    result = insert_release(text, version="v0.0.1", date="2026-02-03", body=BODY)
+    assert block in result
+    assert result.index("## [v0.0.1] - 2026-02-03") < result.index("## [v1.0.0]")
+
+
+def test_headings_after_a_closed_fence_are_still_headings():
+    text = FENCED_EXAMPLE + "\n## [v1.0.0] - 2026-01-02\n\n- real release\n"
+    with pytest.raises(ChangelogError) as error:
+        insert_release(text, version="v1.0.0", date="2026-02-03", body=BODY)
+    assert "line 13" in str(error.value)
+
+
+def test_set_unreleased_does_not_pick_a_fenced_unreleased_heading():
+    text = (
+        "# Changelog\n\n```markdown\n## [Unreleased]\n\n- an example\n```\n\n"
+        "## [v1.0.0] - 2026-01-02\n\n- first release\n"
+    )
+    result = set_unreleased(text, body="### Features\n\n- newer\n")
+    assert result.count("## [Unreleased]") == 2
+    assert "```markdown\n## [Unreleased]\n\n- an example\n```" in result
+    assert result.index("- newer") < result.index("## [v1.0.0]")
+    assert "- first release" in result
+
+
+def test_a_fenced_heading_inside_unreleased_stays_in_the_section():
+    text = (
+        "# Changelog\n\n## [Unreleased]\n\nWritten like this:\n\n"
+        "```markdown\n## [v9.9.9] - 2099-01-01\n```\n\n"
+        "## [v1.0.0] - 2026-01-02\n\n- first release\n"
+    )
+    result = set_unreleased(text, body="")
+    assert "## [v9.9.9] - 2099-01-01" not in result
+    assert "```markdown" not in result
+    assert "## [Unreleased]" in result
+    assert "- first release" in result
