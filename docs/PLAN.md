@@ -282,3 +282,19 @@ the example headings in it are never treated as releases.
 Acceptance: `changelogforge generate --changelog CHANGELOG.md` on a file whose
 intro shows a fenced `## [v0.0.1]` example inserts v0.0.1 above the real
 releases and leaves the example block untouched.
+
+## Phase 13: `--dry-run` prints exactly the bytes a write stores
+
+Goal: the dry run stops being a close-enough rendering — a redirect of it over
+the file produces the same file the tool itself would write.
+
+- [x] `generate --changelog FILE --dry-run` prints the leading UTF-8 BOM when
+      the file has one, instead of dropping it, and keeps CRLF line endings.
+- [x] `generate --changelog FILE --unreleased --dry-run` does the same.
+- [x] The output is written as UTF-8 bytes, so a non-UTF-8 locale cannot fail
+      the dry run or change what is printed.
+- [x] Tests first: 3 cases in `tests/test_cli.py`, all red on the old code; one
+      compares the dry-run bytes with the file a real write produces.
+
+Acceptance: on a BOM + CRLF changelog, `--dry-run` output and the file after a
+real run are byte-identical, and `--dry-run` still writes nothing.

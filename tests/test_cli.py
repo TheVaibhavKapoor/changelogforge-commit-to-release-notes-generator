@@ -1027,3 +1027,61 @@ def test_a_fenced_example_does_not_block_a_release(release_repo, tmp_path):
     assert code == 0
     assert f"# Changelog\n\nWrite entries like this:\n\n{example}" in text
     assert text.index("## [v1.1.0] - 2026-02-03") < text.index("## [v1.0.0]")
+
+
+def _bom_changelog(tmp_path):
+    path = tmp_path / "CHANGELOG.md"
+    path.write_bytes(
+        b"\xef\xbb\xbf# Changelog\r\n\r\n## [v1.0.0] - 2026-01-02\r\n\r\n"
+        b"### Features\r\n\r\n- first release\r\n"
+    )
+    return path
+
+
+def test_dry_run_keeps_a_leading_bom(release_repo, tmp_path, capsys):
+    target = _bom_changelog(tmp_path)
+    before = target.read_bytes()
+    code = generate_into_changelog(release_repo, target, "--date", "2026-02-03", "--dry-run")
+    printed = capsys.readouterr().out
+    assert code == 0
+    assert target.read_bytes() == before
+    assert printed.startswith("\ufeff# Changelog\r\n")
+    assert "## [v1.1.0] - 2026-02-03\r\n" in printed
+    assert "\n" not in printed.replace("\r\n", "")
+
+
+def test_dry_run_output_is_what_the_file_gets(release_repo, tmp_path, capsys):
+    dry_dir = tmp_path / "dry"
+    written_dir = tmp_path / "written"
+    dry_dir.mkdir()
+    written_dir.mkdir()
+    dry = _bom_changelog(dry_dir)
+    written = _bom_changelog(written_dir)
+    assert generate_into_changelog(release_repo, dry, "--date", "2026-02-03", "--dry-run") == 0
+    printed = capsys.readouterr()
+    assert "dry run" in printed.err
+    assert generate_into_changelog(release_repo, written, "--date", "2026-02-03") == 0
+    assert printed.out.encode("utf-8") == written.read_bytes()
+
+
+def test_unreleased_dry_run_keeps_a_leading_bom(release_repo, tmp_path, capsys):
+    target = tmp_path / "CHANGELOG.md"
+    target.write_bytes(
+        b"\xef\xbb\xbf# Changelog\r\n\r\n## [Unreleased]\r\n\r\n- stale note\r\n\r\n"
+        b"## [v1.0.0] - 2026-01-02\r\n\r\n### Features\r\n\r\n- first release\r\n"
+    )
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--changelog",
+            str(target),
+            "--unreleased",
+            "--dry-run",
+        ]
+    )
+    printed = capsys.readouterr().out
+    assert code == 0
+    assert printed.startswith("\ufeff# Changelog\r\n")
+    assert "stale note" not in printed

@@ -386,9 +386,24 @@ def _write_bytes_in_place_of(path: Path, data: bytes) -> None:
         raise
 
 
+def _changelog_bytes(text: str, *, bom: bool) -> bytes:
+    """The exact bytes a changelog file would hold: optional BOM, then UTF-8."""
+    return (BOM if bom else b"") + text.encode("utf-8")
+
+
+def _print_changelog_bytes(data: bytes) -> None:
+    """Print the same bytes a write would store, whatever stdout's encoding is."""
+    stream = getattr(sys.stdout, "buffer", None)
+    if stream is None:
+        sys.stdout.write(data.decode("utf-8"))
+        return
+    stream.write(data)
+    stream.flush()
+
+
 def _write_changelog_file(path: Path, text: str, *, bom: bool) -> None:
     """Write the text back byte for byte, restoring a BOM if the file had one."""
-    _write_bytes_in_place_of(path, (BOM if bom else b"") + text.encode("utf-8"))
+    _write_bytes_in_place_of(path, _changelog_bytes(text, bom=bom))
 
 
 def _write_changelog(
@@ -424,7 +439,7 @@ def _write_changelog(
         return 1
 
     if args.dry_run:
-        sys.stdout.write(updated)
+        _print_changelog_bytes(_changelog_bytes(updated, bom=has_bom))
         print(f"changelogforge: dry run, {path} was not written", file=sys.stderr)
         return 0
 
@@ -461,7 +476,7 @@ def _write_unreleased(
     updated = set_unreleased(existing, body=body)
 
     if args.dry_run:
-        sys.stdout.write(updated)
+        _print_changelog_bytes(_changelog_bytes(updated, bom=has_bom))
         print(f"changelogforge: dry run, {path} was not written", file=sys.stderr)
         return 0
 

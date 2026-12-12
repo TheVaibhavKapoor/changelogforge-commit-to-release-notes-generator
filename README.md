@@ -68,7 +68,7 @@ The output above is a real run of the command on a test repository.
 | `--changelog FILE` | insert the release into this existing `CHANGELOG.md`; cannot be combined with `--output` or `--json` |
 | `--release-version VERSION` | heading version for `--changelog` (default: the `--to` ref); a `[...]`-wrapped value is unwrapped, one line only |
 | `--date YYYY-MM-DD` | release date for the `--changelog` heading (default: today, UTC) |
-| `--dry-run` | with `--changelog`: print the result and write nothing |
+| `--dry-run` | with `--changelog`: print exactly the bytes a write would store — leading BOM and line endings included — and write nothing |
 | `--unreleased` | with `--changelog`: rewrite the `[Unreleased]` section from the newest tag to `--to` instead of adding a release |
 
 `REF` is anything git resolves, so `v1.0.0`, `HEAD`, `main~3` or a SHA all work.
@@ -363,6 +363,8 @@ Errors go to stderr; stdout stays empty so the output can be piped.
   the same version, and a second section for it is refused.
 - The changelog is read as UTF-8. A file that is not valid UTF-8 is refused
   with exit 1 and left untouched, and a leading UTF-8 BOM is kept as it was.
+  `--dry-run` writes the same bytes to stdout, so redirecting it over the file
+  gives byte-identical content.
 - A file whose title is followed by an intro paragraph keeps that paragraph
   with the title; the new section goes below it, never between the two.
 - A `##` line inside a fenced code block (``` or `~~~`, closed on the same

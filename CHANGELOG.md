@@ -44,6 +44,11 @@
   `--unreleased` could end the section at the example heading and replace the
   text after it. Fenced lines (``` or `~~~`) are now skipped by the release
   scan, the duplicate check and the `[Unreleased]` bounds.
+- `--dry-run` printed the changelog without the leading UTF-8 BOM that the real
+  write restores, so `generate --changelog CHANGELOG.md --dry-run > CHANGELOG.md`
+  silently dropped it. The dry run now prints exactly the bytes a write would
+  store, BOM and line endings included, as UTF-8 bytes whatever stdout's
+  encoding is.
 - Config text that could restructure the changelog is refused with exit 2: a
   section title or `other_title` with a line break used to write a fake
   `## [9.9.9] - 2026-12-31` heading into `CHANGELOG.md` (and the duplicate
