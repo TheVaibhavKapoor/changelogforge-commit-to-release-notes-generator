@@ -281,3 +281,41 @@ def test_a_fenced_heading_inside_unreleased_stays_in_the_section():
     assert "```markdown" not in result
     assert "## [Unreleased]" in result
     assert "- first release" in result
+
+
+# A changelog file may start at its first release with no title. The README
+# promises the tool adds `# Changelog` when the title is missing.
+
+NO_TITLE = """## [v1.0.0] - 2026-01-02
+
+### Features
+
+- first release
+"""
+
+
+def test_a_file_without_a_title_gets_one():
+    result = insert_release(NO_TITLE, version="v1.1.0", date="2026-02-03", body=BODY)
+    assert result.startswith("# Changelog\n\n## [v1.1.0] - 2026-02-03")
+    assert "## [v1.0.0] - 2026-01-02" in result
+
+
+def test_a_custom_title_is_kept_and_not_duplicated():
+    custom = NO_TITLE.replace("## [v1.0.0]", "# Release history\n\n## [v1.0.0]", 1)
+    result = insert_release(custom, version="v1.1.0", date="2026-02-03", body=BODY)
+    assert result.startswith("# Release history\n")
+    assert "# Changelog" not in result
+    assert result.count("# Release history") == 1
+
+
+def test_a_fenced_title_does_not_count_as_the_title():
+    fenced = "```\n# Changelog\n```\n\n" + NO_TITLE
+    result = insert_release(fenced, version="v1.1.0", date="2026-02-03", body=BODY)
+    assert result.startswith("# Changelog\n\n```\n# Changelog\n```")
+    assert result.count("\n# Changelog\n") == 1
+
+
+def test_set_unreleased_adds_a_missing_title():
+    result = set_unreleased(NO_TITLE, body=BODY)
+    assert result.startswith("# Changelog\n\n## [Unreleased]")
+    assert "## [v1.0.0] - 2026-01-02" in result

@@ -298,3 +298,26 @@ the file produces the same file the tool itself would write.
 
 Acceptance: on a BOM + CRLF changelog, `--dry-run` output and the file after a
 real run are byte-identical, and `--dry-run` still writes nothing.
+
+## Phase 14: a titleless changelog and two messages that told the wrong story
+
+Goal: close the two review findings still open on PR #2, plus the `Unreleased`
+version the last shift left as an open question.
+
+- [x] `insert_release` and `set_unreleased` add `# Changelog` when the file has
+      no level-1 heading — the README already promised this. A custom title
+      (`# Release history`) is kept and a `#` line inside a fenced block does
+      not count as the title.
+- [x] `--changelog` pointing at a directory exits 2 with `is a directory`
+      instead of the misleading `does not exist`; a missing path keeps its
+      own message.
+- [x] `--release-version Unreleased` (any case, with or without brackets) exits
+      2 and points at `--unreleased`, instead of writing a dated
+      `## [Unreleased]` heading that a later `--unreleased` run would refresh
+      without ever fixing the date.
+- [x] Tests first: 4 cases in `tests/test_changelog.py` (3 red) and 5 in
+      `tests/test_cli.py` (4 red).
+
+Acceptance: a titleless changelog gains `# Changelog` on the first write and
+keeps it, a directory named as `--changelog` says so, and
+`--release-version Unreleased` exits 2 leaving the file byte-identical.

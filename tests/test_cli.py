@@ -1085,3 +1085,35 @@ def test_unreleased_dry_run_keeps_a_leading_bom(release_repo, tmp_path, capsys):
     assert code == 0
     assert printed.startswith("\ufeff# Changelog\r\n")
     assert "stale note" not in printed
+
+
+def test_changelog_pointing_at_a_directory_says_it_is_a_directory(release_repo, tmp_path, capsys):
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    code = generate_into_changelog(release_repo, folder, "--date", "2026-02-03")
+    err = capsys.readouterr().err
+    assert code == 2
+    assert "is a directory" in err
+    assert "does not exist" not in err
+
+
+def test_missing_changelog_still_says_it_does_not_exist(release_repo, tmp_path, capsys):
+    code = generate_into_changelog(
+        release_repo, tmp_path / "absent.md", "--date", "2026-02-03"
+    )
+    err = capsys.readouterr().err
+    assert code == 2
+    assert "does not exist" in err
+
+
+@pytest.mark.parametrize("version", ["Unreleased", "unreleased", "[UNRELEASED]"])
+def test_release_version_unreleased_is_refused(release_repo, tmp_path, version, capsys):
+    target = changelog_file(tmp_path)
+    before = target.read_bytes()
+    code = generate_into_changelog(
+        release_repo, target, "--date", "2026-02-03", "--release-version", version
+    )
+    err = capsys.readouterr().err
+    assert code == 2
+    assert "--unreleased" in err
+    assert target.read_bytes() == before

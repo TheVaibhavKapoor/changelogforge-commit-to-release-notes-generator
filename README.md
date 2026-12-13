@@ -277,7 +277,9 @@ All notable changes.
   `HEAD`; the ref name is used otherwise). A value already wrapped in brackets
   is unwrapped, so `--release-version "[v1.1.0]"` writes `## [v1.1.0]` rather
   than `## [[v1.1.0]]`. The version must be one line: a newline, a stray
-  bracket or a blank value exits 2 before the file is read.
+  bracket or a blank value exits 2 before the file is read. `Unreleased` (in
+  any case, with or without brackets) is refused with exit 2 and a pointer to
+  `--unreleased`: it is not a version, and a date on it would be wrong.
 - A version that already has a heading is refused before anything is written:
   `changelogforge: version v1.1.0 already has a section at line 5; remove it
   first to regenerate it` and exit code 1. Brackets and a leading `v` are
@@ -285,8 +287,10 @@ All notable changes.
 - `--dry-run` writes nothing and prints the whole file it would produce, with
   `changelogforge: dry run, CHANGELOG.md was not written` on stderr.
 - A range with no user-facing changes leaves the file untouched and exits 0.
-  An empty or missing `# Changelog` title is added when needed; the file must
-  already exist (otherwise the run exits 2 and says so).
+  An empty or missing `# Changelog` title is added when needed (a `#` line
+  inside a fenced block does not count as one, and a custom title such as
+  `# Release history` is kept); the file must already exist — a missing path
+  exits 2 with `does not exist`, a directory exits 2 with `is a directory`.
 - The new file is built beside the old one and renamed into place, so a write
   that fails part way (full disk, a crash, Ctrl-C) leaves the old changelog
   exactly as it was instead of truncating it.

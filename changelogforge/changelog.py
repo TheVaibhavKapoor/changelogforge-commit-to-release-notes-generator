@@ -7,6 +7,7 @@ import re
 DEFAULT_TITLE = "# Changelog"
 
 _HEADING = re.compile(r"^##\s+(.+?)\s*$")
+_H1 = re.compile(r"^ {0,3}#(?:\s|$)")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
 
@@ -119,6 +120,21 @@ def _section_span(lines: list[str], is_wanted) -> tuple[int, int] | None:
     return None
 
 
+def _has_title(lines: list[str]) -> bool:
+    """True when some line outside a fence is a level-1 heading."""
+    fenced = _fenced_lines(lines)
+    return any(_H1.match(line) for index, line in enumerate(lines) if index not in fenced)
+
+
+def _with_title(lines: list[str]) -> list[str]:
+    """Return ``lines`` with ``# Changelog`` above them when they have no title."""
+    if not lines:
+        return [DEFAULT_TITLE]
+    if _has_title(lines):
+        return lines
+    return [DEFAULT_TITLE, "", *lines]
+
+
 def set_unreleased(existing: str, *, body: str) -> str:
     """Return ``existing`` with the body of its Unreleased section replaced.
 
@@ -158,8 +174,7 @@ def set_unreleased(existing: str, *, body: str) -> str:
     result.extend(tail)
     while result and not result[-1].strip():
         result.pop()
-    if not existing.strip():
-        result = [DEFAULT_TITLE, "", *result]
+    result = _with_title(result)
 
     text = "\n".join(result) + "\n"
     return text if newline == "\n" else text.replace("\n", "\r\n")
@@ -200,10 +215,7 @@ def insert_release(existing: str, *, version: str, date: str, body: str) -> str:
         result.pop(0)
     while result and not result[-1].strip():
         result.pop()
-    if not result:
-        result = [DEFAULT_TITLE, ""]
-    elif not existing.strip():
-        result = [DEFAULT_TITLE, "", *result]
+    result = _with_title(result)
 
     text = "\n".join(result) + "\n"
     return text if newline == "\n" else text.replace("\n", "\r\n")

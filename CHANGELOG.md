@@ -38,6 +38,14 @@
 
 ### Fixed
 
+- A changelog with no `# Changelog` title now gets one, as the README always
+  claimed, instead of starting at a `##` heading; a custom title is kept and a
+  `#` line inside a fenced block does not count as the title.
+- `--changelog` pointing at a directory says `is a directory` instead of
+  `does not exist`.
+- `--release-version Unreleased` (any case) is refused with exit 2 and a
+  pointer to `--unreleased`, instead of writing a dated `## [Unreleased]`
+  heading that later runs would refresh without fixing the date.
 - A fenced code block in `CHANGELOG.md` is no longer read as structure: a
   `## [1.0.0]` shown as an example used to block a real release 1.0.0 as a
   duplicate, a release could be inserted in the middle of the fence, and

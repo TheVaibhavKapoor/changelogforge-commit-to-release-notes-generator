@@ -180,11 +180,18 @@ def _generate(args: argparse.Namespace) -> int:
     if args.changelog:
         changelog_path = Path(args.changelog)
         if not changelog_path.is_file():
-            print(
-                f"changelogforge: {changelog_path} does not exist; "
-                "create it first, or use --output to write a new file",
-                file=sys.stderr,
-            )
+            if changelog_path.is_dir():
+                print(
+                    f"changelogforge: {changelog_path} is a directory; "
+                    "point --changelog at a file such as CHANGELOG.md",
+                    file=sys.stderr,
+                )
+            else:
+                print(
+                    f"changelogforge: {changelog_path} does not exist; "
+                    "create it first, or use --output to write a new file",
+                    file=sys.stderr,
+                )
             return 2
 
     try:
@@ -289,6 +296,12 @@ def _heading_version(value: str) -> str:
     if not version:
         raise ValueError(
             "--release-version must name a version, got an empty value; write it like v1.1.0"
+        )
+    if version.lower() == "unreleased":
+        raise ValueError(
+            f"--release-version cannot be {version!r}: Unreleased is not a version, "
+            "and a release date on it would be wrong; use --unreleased to refresh "
+            "the Unreleased section instead"
         )
     bad = sorted({ch for ch in version if ch in "[]" or ord(ch) < 0x20 or ord(ch) == 0x7F})
     if bad:
