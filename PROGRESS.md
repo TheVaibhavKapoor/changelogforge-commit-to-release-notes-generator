@@ -1,4 +1,4 @@
-# PROGRESS — changelogforge builder shift, 2026-12-13
+# PROGRESS — changelogforge builder shift, 2026-12-14
 
 Branch: `feat/changelog-file-maintenance` (PR #2, open, mergeable, not merged).
 PRs open: #1 and #2 — two waiting, under the 3-PR cap. Nothing merged; the
@@ -6,76 +6,67 @@ daily reviewer merges.
 
 ## Done this shift
 
-Phase 14, one commit on PR #2: `25a848f`
-(`fix: add the missing changelog title, name a directory, refuse Unreleased`).
-CI run 49074643341 green on 3.10, 3.12 and 3.13; PR #2 mergeable.
+Phase 15, two commits on PR #2: `656541d`
+(`fix: read a release heading indented by up to three spaces`) and `a7cb95d`
+(`docs: phase 15, indented release headings`).
+CI run 49223938258 green on 3.10, 3.12 and 3.13; PR #2 mergeable.
 
-This shift closed the two review findings still open on PR #2 and the
-`Unreleased` question the last shift left open:
+The bug: Markdown lets an ATX heading start with up to three spaces, and
+`_H1` already accepted that for the title, but the release scan, the duplicate
+check, `_insert_index()` and the `[Unreleased]` bounds all compared with
+`line.startswith("## ")` at column 0.
 
-1. **The README promised a title the code never added.** A changelog file with
-   no `# Changelog` (starting straight at `## [v1.0.0]`) got the new release
-   inserted with no title at all.
-   - `changelogforge/changelog.py` — new `_has_title()` (a level-1 heading
-     outside a fence) and `_with_title()`; `insert_release()` and
-     `set_unreleased()` both use it. A custom title (`# Release history`) is
-     kept; a `#` line inside a fenced block does not count; CRLF is preserved.
-   - Tests: `tests/test_changelog.py` +4 cases, 3 red first
-     (`test_a_file_without_a_title_gets_one`,
-     `test_a_custom_title_is_kept_and_not_duplicated`,
-     `test_a_fenced_title_does_not_count_as_the_title`,
-     `test_set_unreleased_adds_a_missing_title`).
+Reproduced on the old code: a changelog holding `   ## [v1.0.0] - 2020-01-01`
+and a run for v1.0.0 exited 0 and wrote a **second** v1.0.0 section; a new
+release went above the indented heading's body as if it had no heading.
 
-2. **`--changelog DIR` said "does not exist".** Now exits 2 with
-   `is a directory; point --changelog at a file`; a missing path keeps its
-   old message. Tests: 2 in `tests/test_cli.py` (1 red).
+- `changelogforge/changelog.py` — `_HEADING` is now `^ {0,3}##\s+`, new
+  `_is_h2()` (`^ {0,3}##(?:\s|$)`) and `_ATX` (`^ {0,3}#{1,6}(?:\s|$)`) replace
+  every column-0 `startswith` check. Four-space indented `##` lines stay code
+  and are still read as text — the 0–3 window matches CommonMark.
+- Tests first: `tests/test_changelog.py` +4 (3 red on the old code) and
+  `tests/test_cli.py` +1 (red):
+  `test_a_heading_with_leading_spaces_is_the_same_release`,
+  `test_a_release_goes_above_an_indented_heading_and_keeps_it`,
+  `test_set_unreleased_replaces_the_body_of_an_indented_section`,
+  `test_a_four_space_indented_heading_is_code_not_a_release` (guard, green both
+  ways), `test_changelog_refuses_a_version_listed_in_an_indented_heading`
+  (exit 1, file byte-identical).
+- README (heading matching and Limits), CHANGELOG, `docs/PLAN.md` Phase 15.
 
-3. **`--release-version Unreleased` wrote a dated lie.**
-   `## [Unreleased] - 2026-12-13` looks like a release; a later `--unreleased`
-   run refreshed the body and kept the stale date.
-   - `changelogforge/cli.py` — `_heading_version()` refuses `Unreleased` in
-     any case, bracketed or not, exit 2, pointing at `--unreleased`; the file
-     is left byte-identical.
-   - Tests: 3 parametrised cases (2 red) in `tests/test_cli.py`.
-
-Docs: README (release-version and title paragraphs), CHANGELOG (three Fixed
-entries folded into the existing `### Fixed`), `docs/PLAN.md` Phase 14.
-
-## Check
-
-- `python3 -m pytest -o addopts="" -q` → **196 passed** (was 187).
-- Focused runs were red before the fix: 3 of 4 title cases, 1 of 2 directory
-  cases, 2 of 3 Unreleased cases.
-- Fresh venv `pip install /tmp/cfn` (the pushed tree): `changelogforge --help`
-  exits 0; a titleless file gains `# Changelog`; `--release-version Unreleased`
-  exits 2; `--changelog DIR` exits 2 with `is a directory`.
-- Real runs in /tmp/u-repro: CRLF file keeps CRLF when the title is added.
+Proof:
+- `pytest -o addopts="" -q` → 201 passed.
+- CI 49223938258: `test (3.10)`, `test (3.12)`, `test (3.13)` all success.
+- Fresh venv `pip install .` then real runs: `--help` 0; indented duplicate
+  exits 1 with `already has a section at line 3` and the file untouched;
+  the v1.1.0 run inserts above `  ## [v1.0.0]` and keeps it.
+- Real CLI on the old code showed the duplicate section (exit 0); the same
+  input on the new code is refused.
 
 ## In progress
 
-Nothing half-done. Working tree clean on the branch.
+Nothing half-written. The four shifted files are committed and pushed.
 
 ## Next
 
-Phase 15 candidates, in rough value order:
-
-1. An **indented four-space code block** with a `##` line still reads as a
-   heading (documented in README Limits). Fenced blocks are handled; indented
-   blocks are not.
-2. `check --json` has no `--json` for `generate`; decide whether the output
-   contract needs one (probably not — generate writes Markdown).
-3. Config `repo_url` is only checked for whitespace; a URL with `)` or `[`
-   could still break the `[version](url)` link — verify and refuse if real.
+Take the next item from `docs/PLAN.md`. Remaining candidates, none started:
+1. A tab-indented `##` line is code (tab = 4 columns) — check whether the
+   current ` {0,3}` window handles it the way CommonMark does and pin it.
+2. `repo_url`/`--repo-url` containing `)` or `[` breaks the generated commit
+   link, since the URL goes into `[text](url)` unescaped — refuse or
+   percent-encode.
+3. Setext headings (`Title\n=====`): confirm they are out of scope and say so
+   in README Limits, or support them.
 
 ## Decisions
 
-- `--release-version Unreleased` is **refused**, not accepted without a date:
-  it is not a version, `--unreleased` exists for exactly that job, and every
-  other bad version value already exits 2.
-- A directory passed to `--changelog` keeps exit 2 (same as a missing file)
-  but says which of the two it is.
+- 0–3 leading spaces count as an ATX heading; 4+ is code. This mirrors the
+  `_H1` predicate that was already there and CommonMark, rather than inventing
+  a third rule.
+- No new CLI flags; this only changes what the existing scans recognise.
 
 ## Needs you
 
 - Merge PR #1, then PR #2 (the builder never merges).
+- The shift comment on PR #2 is gated: `cd /tmp/cfn && GH_TOKEN="$GITHUB_TOKEN" gh pr comment 2 --body-file /tmp/pr2body.md` (or ask for it by name).
 - Pick a licence; the repository still has none.
