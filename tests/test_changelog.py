@@ -319,3 +319,44 @@ def test_set_unreleased_adds_a_missing_title():
     result = set_unreleased(NO_TITLE, body=BODY)
     assert result.startswith("# Changelog\n\n## [Unreleased]")
     assert "## [v1.0.0] - 2026-01-02" in result
+
+# Markdown lets an ATX heading start with up to three spaces. Readers that only
+# look at column 0 miss those headings, so the same release lands twice.
+INDENTED_HEADING = """# Changelog
+
+   ## [v1.0.0] - 2026-01-02
+
+### Features
+
+- first release
+"""
+
+
+def test_a_heading_with_leading_spaces_is_the_same_release():
+    with pytest.raises(ChangelogError) as error:
+        insert_release(INDENTED_HEADING, version="v1.0.0", date="2026-02-03", body=BODY)
+    message = str(error.value)
+    assert "v1.0.0" in message
+    assert "line 3" in message
+
+
+def test_a_release_goes_above_an_indented_heading_and_keeps_it():
+    result = insert_release(INDENTED_HEADING, version="v1.1.0", date="2026-02-03", body=BODY)
+    assert result.index("## [v1.1.0] - 2026-02-03") < result.index("   ## [v1.0.0] - 2026-01-02")
+    assert "   ## [v1.0.0] - 2026-01-02" in result
+    assert "- first release" in result
+
+
+def test_set_unreleased_replaces_the_body_of_an_indented_section():
+    text = "# Changelog\n\n  ## [Unreleased]\n\n### Fixed\n\n- old notes\n"
+    result = set_unreleased(text, body=BODY)
+    assert "- add health endpoint (abc1234)" in result
+    assert "- old notes" not in result
+    assert result.count("[Unreleased]") == 1
+
+
+def test_a_four_space_indented_heading_is_code_not_a_release():
+    text = "# Changelog\n\nExample:\n\n    ## [v1.0.0] - 2026-01-02\n\n## [v0.9.0] - 2025-12-01\n"
+    result = insert_release(text, version="v1.0.0", date="2026-02-03", body=BODY)
+    assert "## [v1.0.0] - 2026-02-03" in result
+    assert "    ## [v1.0.0] - 2026-01-02" in result

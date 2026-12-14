@@ -1117,3 +1117,18 @@ def test_release_version_unreleased_is_refused(release_repo, tmp_path, version, 
     assert code == 2
     assert "--unreleased" in err
     assert target.read_bytes() == before
+
+def test_changelog_refuses_a_version_listed_in_an_indented_heading(release_repo, tmp_path, capsys):
+    target = tmp_path / "CHANGELOG.md"
+    target.write_text(
+        "# Changelog\n\n  ## [v1.0.0] - 2026-01-02\n\n### Features\n\n- first release\n",
+        encoding="utf-8",
+    )
+    before = target.read_bytes()
+    code = generate_into_changelog(
+        release_repo, target, "--date", "2026-02-03", "--release-version", "v1.0.0"
+    )
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "v1.0.0" in captured.err
+    assert target.read_bytes() == before

@@ -6,7 +6,10 @@ import re
 
 DEFAULT_TITLE = "# Changelog"
 
-_HEADING = re.compile(r"^##\s+(.+?)\s*$")
+# An ATX heading may be indented by up to three spaces; four make it code.
+_HEADING = re.compile(r"^ {0,3}##\s+(.+?)\s*$")
+_H2 = re.compile(r"^ {0,3}##(?:\s|$)")
+_ATX = re.compile(r"^ {0,3}#{1,6}(?:\s|$)")
 _H1 = re.compile(r"^ {0,3}#(?:\s|$)")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
@@ -39,6 +42,11 @@ def heading_version(line: str) -> str | None:
             return rest[1:end].strip()
     token = re.split(r"[\s(\[]", rest, maxsplit=1)[0]
     return token.strip() or None
+
+
+def _is_h2(line: str) -> bool:
+    """True for a level-2 ATX heading, indented by up to three spaces."""
+    return _H2.match(line) is not None
 
 
 def _is_unreleased(line: str) -> bool:
@@ -82,20 +90,20 @@ def _insert_index(lines: list[str]) -> int:
     """
     fenced = _fenced_lines(lines)
     for index, line in enumerate(lines):
-        if index in fenced or not line.startswith("## "):
+        if index in fenced or not _is_h2(line):
             continue
         if not _is_unreleased(line):
             return index
         for later in range(index + 1, len(lines)):
-            if later not in fenced and lines[later].startswith("## "):
+            if later not in fenced and _is_h2(lines[later]):
                 return later
         return len(lines)
     for index, line in enumerate(lines):
-        if line.startswith("# "):
+        if _H1.match(line):
             below = index + 1
             while below < len(lines) and not lines[below].strip():
                 below += 1
-            if below < len(lines) and below not in fenced and not lines[below].startswith("#"):
+            if below < len(lines) and below not in fenced and not _ATX.match(lines[below]):
                 # The title's intro paragraph belongs with the title.
                 while below < len(lines) and lines[below].strip() and below not in fenced:
                     below += 1
@@ -111,10 +119,10 @@ def _section_span(lines: list[str], is_wanted) -> tuple[int, int] | None:
     """
     fenced = _fenced_lines(lines)
     for index, line in enumerate(lines):
-        if index in fenced or not line.startswith("## ") or not is_wanted(line):
+        if index in fenced or not _is_h2(line) or not is_wanted(line):
             continue
         for later in range(index + 1, len(lines)):
-            if later not in fenced and lines[later].startswith("## "):
+            if later not in fenced and _is_h2(lines[later]):
                 return index, later
         return index, len(lines)
     return None
