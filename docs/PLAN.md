@@ -321,3 +321,22 @@ version the last shift left as an open question.
 Acceptance: a titleless changelog gains `# Changelog` on the first write and
 keeps it, a directory named as `--changelog` says so, and
 `--release-version Unreleased` exits 2 leaving the file byte-identical.
+
+## Phase 15: an indented release heading is still a release heading
+
+Goal: a heading indented by up to three spaces is a heading in Markdown, and
+`_H1` already said so for titles — but every release scan matched `## ` at
+column 0 only.
+
+- [x] `_HEADING` and the new `_is_h2()` accept up to three leading spaces; the
+      release scan, the duplicate check, `_insert_index()` and the
+      `[Unreleased]` bounds use it, and the title fallback now uses `_ATX`.
+- [x] A four-space indented `##` line stays code (a guard test that passes both
+      ways), so an example block is never a release.
+- [x] Tests first: 4 cases in `tests/test_changelog.py` (3 red) and 1 in
+      `tests/test_cli.py` (red), including the file staying byte-identical when
+      the indented duplicate is refused.
+
+Acceptance: `   ## [v1.0.0]` blocks a second v1.0.0 section with exit 1 and an
+untouched file, a new release goes above it, and `--unreleased` refreshes an
+indented `[Unreleased]` section instead of adding another one.

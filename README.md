@@ -283,7 +283,8 @@ All notable changes.
 - A version that already has a heading is refused before anything is written:
   `changelogforge: version v1.1.0 already has a section at line 5; remove it
   first to regenerate it` and exit code 1. Brackets and a leading `v` are
-  ignored when matching, so `## v1.1.0` and `## [1.1.0]` both count.
+  ignored when matching, so `## v1.1.0` and `## [1.1.0]` both count, and the
+  heading may be indented by up to three spaces, as Markdown allows.
 - `--dry-run` writes nothing and prints the whole file it would produce, with
   `changelogforge: dry run, CHANGELOG.md was not written` on stderr.
 - A range with no user-facing changes leaves the file untouched and exits 0.
@@ -364,7 +365,9 @@ Errors go to stderr; stdout stays empty so the output can be piped.
 - An existing release is recognised by the version its heading names, whatever
   follows it: `## [1.1.0]`, `## v1.1.0 - 2024-01-02`,
   `## [1.1.0](compare-url) (2024-01-02)` and `## 1.1.0 (2024-01-02)` all mean
-  the same version, and a second section for it is refused.
+  the same version, and a second section for it is refused. A heading
+  indented by up to three spaces is still a heading; four spaces make the
+  line code, so it is read as text and left alone.
 - The changelog is read as UTF-8. A file that is not valid UTF-8 is refused
   with exit 1 and left untouched, and a leading UTF-8 BOM is kept as it was.
   `--dry-run` writes the same bytes to stdout, so redirecting it over the file

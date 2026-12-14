@@ -38,6 +38,11 @@
 
 ### Fixed
 
+- A release heading indented by up to three spaces (`   ## [v1.0.0]`) is now
+  recognised. It is a heading in Markdown, but only column-0 `##` lines were
+  scanned, so the duplicate check missed it and `--changelog` wrote a second
+  section for the same version at exit 0. Four-space indented `##` lines stay
+  code and are read as text.
 - A changelog with no `# Changelog` title now gets one, as the README always
   claimed, instead of starting at a `##` heading; a custom title is kept and a
   `#` line inside a fenced block does not count as the title.
