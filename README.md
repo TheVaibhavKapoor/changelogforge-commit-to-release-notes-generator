@@ -62,7 +62,7 @@ The output above is a real run of the command on a test repository.
 | `--to REF` | end ref, included in the notes (default: `HEAD`) |
 | `-o`, `--output FILE` | write to a file instead of stdout; nothing is printed on success |
 | `--json` | emit JSON instead of markdown |
-| `--repo-url URL` | base URL used to link commit SHAs, e.g. `https://github.com/acme/app`; overrides the config file. A value with a space or line break is refused with exit code 2 |
+| `--repo-url URL` | base URL used to link commit SHAs, e.g. `https://github.com/acme/app`; overrides the config file. A value with a space or line break is refused with exit code 2; `(`, `)`, `[`, `]`, `<`, `>` and `\` in the URL are percent-encoded in the link so it cannot break |
 | `--include-merges` | include merge commits (skipped by default) |
 | `--config FILE` | use this config file instead of `.changelogforge.toml` in the repository root |
 | `--changelog FILE` | insert the release into this existing `CHANGELOG.md`; cannot be combined with `--output` or `--json` |

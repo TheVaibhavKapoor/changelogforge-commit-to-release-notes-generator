@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A `repo_url` or `--repo-url` containing `)` truncated the commit link
+  there and spilled the rest of the URL into the changelog at exit 0; `(`,
+  `[`, `]`, `<`, `>` and `\` are not legal in a bare destination either.
+  All of them are now percent-encoded in the link.
+
 ### Added
 
 - `[sections]` type names are case-insensitive, so `Feat` matches `feat`.

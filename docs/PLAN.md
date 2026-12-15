@@ -340,3 +340,24 @@ column 0 only.
 Acceptance: `   ## [v1.0.0]` blocks a second v1.0.0 section with exit 1 and an
 untouched file, a new release goes above it, and `--unreleased` refreshes an
 indented `[Unreleased]` section instead of adding another one.
+
+## Phase 16: a commit link cannot be cut short
+
+Goal: `--repo-url https://example.com/acme)` produced
+`[sha](https://example.com/acme)` — markdown ended the destination at the `)`,
+printed the rest of the URL as text, and exited 0. A base URL is user data, so
+the renderer must make it safe rather than trust it.
+
+- [x] `render._link_destination()` percent-encodes `(`, `)`, `[`, `]`, `<`, `>`
+      and `\` in the destination only; the base URL text elsewhere is untouched
+      and an already-encoded `%28` is not encoded twice.
+- [x] Tests first: 10 cases in `tests/test_render.py` (parametrised over the
+      seven characters, the confirmed `)` truncation, and the no-double-encode
+      guard) and 2 in `tests/test_cli.py`, all red before the change.
+- [x] Verified with a CommonMark parser (markdown-it-py, not a dependency):
+      `)`, `(` and brackets in the URL now yield one link whose `href` is the
+      full commit URL; before, `)` yielded `https://example.com/acme`.
+
+Acceptance: `generate --repo-url 'https://example.com/acme(rg'` and the same
+with `)` write a changelog whose commit link still ends in the 40-character SHA,
+and `--changelog` inserts that release normally.
