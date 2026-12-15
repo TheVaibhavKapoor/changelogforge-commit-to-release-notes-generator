@@ -1014,6 +1014,30 @@ def test_repo_url_with_a_space_is_refused(release_repo, capsys):
     assert captured.out == ""
 
 
+def test_repo_url_with_a_paren_writes_a_link_that_still_parses(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    code = generate_into_changelog(
+        release_repo, target, "--date", "2026-02-03", "--repo-url", "https://example.com/acme(rg"
+    )
+    captured = capsys.readouterr()
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert "https://example.com/acme%28rg/commit/" in text
+    assert "](https://example.com/acme(rg/commit/" not in text
+    assert captured.err == ""
+
+
+def test_repo_url_with_a_bracket_reaches_the_changelog_encoded(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    code = generate_into_changelog(
+        release_repo, target, "--date", "2026-02-03", "--repo-url", "https://example.com/a[b"
+    )
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert "https://example.com/a%5Bb/commit/" in text
+    assert "https://example.com/a[b/commit/" not in text
+
+
 def test_a_fenced_example_does_not_block_a_release(release_repo, tmp_path):
     target = tmp_path / "CHANGELOG.md"
     example = "```markdown\n## [v1.1.0] - 2020-01-01\n\n- an example\n```\n"

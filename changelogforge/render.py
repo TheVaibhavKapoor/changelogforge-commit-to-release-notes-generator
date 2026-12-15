@@ -78,13 +78,33 @@ def group_commits(
     return result
 
 
+# Characters a bare markdown link destination cannot carry safely. A `)` ends
+# the destination at that point, so the rest of the URL and the closing paren
+# land in the changelog as text; `<`, `>`, `[`, `]` and `\` are not legal in a
+# bare destination either. Percent-encoding reads the same on the server.
+_DESTINATION_ESCAPES = {
+    "(": "%28",
+    ")": "%29",
+    "[": "%5B",
+    "]": "%5D",
+    "<": "%3C",
+    ">": "%3E",
+    "\\": "%5C",
+}
+
+
+def _link_destination(url: str) -> str:
+    return "".join(_DESTINATION_ESCAPES.get(character, character) for character in url)
+
+
 def _markdown_entry(commit: Commit, repo_url: str | None) -> str:
     label = f"**{commit.scope}**: " if commit.scope else ""
     line = f"- {label}{commit.description}"
     if commit.pr_number is not None:
         line += f" (#{commit.pr_number})"
     if repo_url:
-        line += f" ([{commit.short_sha}]({repo_url.rstrip('/')}/commit/{commit.sha}))"
+        destination = f"{repo_url.rstrip('/')}/commit/{commit.sha}"
+        line += f" ([{commit.short_sha}]({_link_destination(destination)}))"
     else:
         line += f" ({commit.short_sha})"
     if commit.breaking and commit.breaking_note:
