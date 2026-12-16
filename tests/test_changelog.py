@@ -360,3 +360,89 @@ def test_a_four_space_indented_heading_is_code_not_a_release():
     result = insert_release(text, version="v1.0.0", date="2026-02-03", body=BODY)
     assert "## [v1.0.0] - 2026-02-03" in result
     assert "    ## [v1.0.0] - 2026-01-02" in result
+
+
+# Markdown also lets a heading underline itself with `===` (h1) or `---` (h2)
+# instead of a leading `#`. A release or title written that way is still that
+# heading.
+SETEXT_RELEASE = """# Changelog
+
+[v1.0.0] - 2026-01-02
+--------------------
+
+### Features
+
+- first release
+"""
+
+
+def test_a_setext_heading_is_the_same_release():
+    with pytest.raises(ChangelogError) as error:
+        insert_release(SETEXT_RELEASE, version="v1.0.0", date="2026-02-03", body=BODY)
+    message = str(error.value)
+    assert "v1.0.0" in message
+    assert "line 3" in message
+
+
+def test_a_release_goes_above_a_setext_heading_and_keeps_it():
+    result = insert_release(SETEXT_RELEASE, version="v1.1.0", date="2026-02-03", body=BODY)
+    assert result.index("## [v1.1.0] - 2026-02-03") < result.index("[v1.0.0] - 2026-01-02")
+    assert "[v1.0.0] - 2026-01-02\n--------------------" in result
+    assert "- first release" in result
+
+
+def test_set_unreleased_replaces_the_body_of_a_setext_section():
+    text = "# Changelog\n\nUnreleased\n----------\n\n### Fixed\n\n- old notes\n"
+    result = set_unreleased(text, body=BODY)
+    assert "Unreleased\n----------" in result
+    assert "- add health endpoint (abc1234)" in result
+    assert "- old notes" not in result
+    assert result.count("Unreleased") == 1
+
+
+def test_a_setext_title_is_kept_and_not_duplicated():
+    text = "Changelog\n=========\n\n## [v1.0.0] - 2026-01-02\n\n- old\n"
+    result = insert_release(text, version="v1.1.0", date="2026-02-03", body=BODY)
+    assert result.startswith("Changelog\n=========\n")
+    assert "# Changelog" not in result
+    assert result.index("## [v1.1.0]") < result.index("## [v1.0.0]")
+
+
+def test_a_setext_release_goes_below_a_setext_title():
+    text = "Changelog\n=========\n\n[v1.0.0] - 2026-01-02\n--------------------\n"
+    result = insert_release(text, version="v1.1.0", date="2026-02-03", body=BODY)
+    assert result.index("=========") < result.index("## [v1.1.0]") < result.index("[v1.0.0]")
+
+
+def test_a_dash_line_after_a_blank_line_is_not_a_setext_heading():
+    text = "# Changelog\n\n---\n\n## [v0.9.0] - 2025-12-01\n"
+    result = insert_release(text, version="v1.0.0", date="2026-02-03", body=BODY)
+    assert result.index("## [v1.0.0] - 2026-02-03") < result.index("## [v0.9.0] - 2025-12-01")
+    assert "\n---\n" in result
+
+
+def test_an_indented_line_above_a_dash_line_is_code_not_a_setext_heading():
+    text = (
+        "# Changelog\n\nExample:\n\n    [v1.0.0] - 2026-01-02\n---\n\n"
+        "## [v0.9.0] - 2025-12-01\n"
+    )
+    result = insert_release(text, version="v1.0.0", date="2026-02-03", body=BODY)
+    assert "## [v1.0.0] - 2026-02-03" in result
+    assert "    [v1.0.0] - 2026-01-02" in result
+
+
+def test_a_setext_heading_inside_a_fence_is_not_a_release():
+    text = (
+        "# Changelog\n\n```\n[v1.0.0] - 2026-01-02\n---\n```\n\n"
+        "## [v0.9.0] - 2025-12-01\n"
+    )
+    result = insert_release(text, version="v1.0.0", date="2026-02-03", body=BODY)
+    assert "## [v1.0.0] - 2026-02-03" in result
+    assert "[v1.0.0] - 2026-01-02\n---" in result
+
+
+def test_a_tab_indented_heading_is_code_not_a_release():
+    text = "# Changelog\n\n\t## [v1.0.0] - 2026-01-02\n\n## [v0.9.0] - 2025-12-01\n"
+    result = insert_release(text, version="v1.0.0", date="2026-02-03", body=BODY)
+    assert "## [v1.0.0] - 2026-02-03" in result
+    assert "\t## [v1.0.0] - 2026-01-02" in result

@@ -12,6 +12,13 @@ _H2 = re.compile(r"^ {0,3}##(?:\s|$)")
 _ATX = re.compile(r"^ {0,3}#{1,6}(?:\s|$)")
 _H1 = re.compile(r"^ {0,3}#(?:\s|$)")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_SETEXT_UNDERLINE = re.compile(r"^ {0,3}(=+|-+)\s*$")
+# A setext heading's text is a paragraph line, not a list item, quote, fence,
+# rule, link reference definition or ATX heading.
+_SETEXT_REJECT = re.compile(
+    r"^(?:#{1,6}(?:\s|$)|`{3,}|~{3,}|>|[-+*](?:\s|$)|\d+[.)](?:\s|$)"
+    r"|(?:[-*_]\s*){3,}|\[[^\]]+\]:)"
+)
 
 
 class ChangelogError(Exception):
@@ -21,6 +28,16 @@ class ChangelogError(Exception):
 def normalize_version(text: str) -> str:
     """Compare versions without caring about brackets or a leading ``v``."""
     return text.strip().strip("[]").lstrip("vV").strip()
+
+
+def _version_from_text(rest: str) -> str | None:
+    """The version a heading's text names, or ``None`` for ordinary text."""
+    if rest.startswith("["):
+        end = rest.find("]")
+        if end > 1:
+            return rest[1:end].strip()
+    token = re.split(r"[\s(\[]", rest, maxsplit=1)[0]
+    return token.strip() or None
 
 
 def heading_version(line: str) -> str | None:
@@ -35,13 +52,7 @@ def heading_version(line: str) -> str | None:
     match = _HEADING.match(line)
     if not match:
         return None
-    rest = match.group(1)
-    if rest.startswith("["):
-        end = rest.find("]")
-        if end > 1:
-            return rest[1:end].strip()
-    token = re.split(r"[\s(\[]", rest, maxsplit=1)[0]
-    return token.strip() or None
+    return _version_from_text(match.group(1))
 
 
 def _is_h2(line: str) -> bool:
@@ -49,9 +60,64 @@ def _is_h2(line: str) -> bool:
     return _H2.match(line) is not None
 
 
-def _is_unreleased(line: str) -> bool:
-    version = heading_version(line)
-    return version is not None and normalize_version(version).lower() == "unreleased"
+def _is_setext_text(text: str) -> bool:
+    """True when a line can be the text of a setext heading."""
+    stripped = text.lstrip(" \t")
+    indent = text[: len(text) - len(stripped)]
+    if not stripped or "\t" in indent or len(indent) > 3:
+        return False
+    return _SETEXT_REJECT.match(stripped) is None
+
+
+def _setext_heading(
+    lines: list[str], underline_index: int, fenced: set[int]
+) -> tuple[int, int, str] | None:
+    """The (level, first line, text) of a setext heading underlined here."""
+    if underline_index in fenced:
+        return None
+    match = _SETEXT_UNDERLINE.match(lines[underline_index])
+    if not match:
+        return None
+    start = underline_index - 1
+    if start < 0 or start in fenced or not _is_setext_text(lines[start]):
+        return None
+    while (
+        start > 0
+        and start - 1 not in fenced
+        and _is_setext_text(lines[start - 1])
+    ):
+        start -= 1
+    level = 1 if match.group(1)[0] == "=" else 2
+    return level, start, lines[start]
+
+
+def _h2_headings(lines: list[str], fenced: set[int]) -> list[tuple[int, str, int]]:
+    """(first line index, heading content, line count) for every level-2 heading."""
+    headings: list[tuple[int, str, int]] = []
+    for index, line in enumerate(lines):
+        if index in fenced:
+            continue
+        if _is_h2(line):
+            headings.append((index, line, 1))
+            continue
+        setext = _setext_heading(lines, index, fenced)
+        if setext is not None and setext[0] == 2:
+            start, text = setext[1], setext[2]
+            headings.append((start, text, index - start + 1))
+    return headings
+
+
+def _heading_version(heading: str) -> str | None:
+    """Version named by an ATX or setext heading's line."""
+    if _HEADING.match(heading):
+        return heading_version(heading)
+    if _is_h2(heading):
+        return None
+    return _version_from_text(heading.strip())
+
+
+def _is_unreleased(version: str) -> bool:
+    return normalize_version(version).lower() == "unreleased"
 
 
 def _fenced_lines(lines: list[str]) -> set[int]:
@@ -89,49 +155,64 @@ def _insert_index(lines: list[str]) -> int:
     new release goes after it rather than above it.
     """
     fenced = _fenced_lines(lines)
-    for index, line in enumerate(lines):
-        if index in fenced or not _is_h2(line):
-            continue
-        if not _is_unreleased(line):
+    headings = _h2_headings(lines, fenced)
+    for position, (index, heading, _) in enumerate(headings):
+        version = _heading_version(heading)
+        if version is None or not _is_unreleased(version):
             return index
-        for later in range(index + 1, len(lines)):
-            if later not in fenced and _is_h2(lines[later]):
-                return later
+        if position + 1 < len(headings):
+            return headings[position + 1][0]
         return len(lines)
     for index, line in enumerate(lines):
-        if _H1.match(line):
-            below = index + 1
-            while below < len(lines) and not lines[below].strip():
+        if index in fenced:
+            continue
+        setext = _setext_heading(lines, index, fenced)
+        title_ends = index + 1 if _H1.match(line) else None
+        if setext is not None and setext[0] == 1:
+            title_ends = index + 1
+        if title_ends is None:
+            continue
+        below = title_ends
+        while below < len(lines) and not lines[below].strip():
+            below += 1
+        if below < len(lines) and below not in fenced and not _ATX.match(lines[below]):
+            # The title's intro paragraph belongs with the title.
+            while below < len(lines) and lines[below].strip() and below not in fenced:
+                if _ATX.match(lines[below]) or _setext_heading(lines, below, fenced):
+                    break
                 below += 1
-            if below < len(lines) and below not in fenced and not _ATX.match(lines[below]):
-                # The title's intro paragraph belongs with the title.
-                while below < len(lines) and lines[below].strip() and below not in fenced:
-                    below += 1
-            return below
+        return below
     return 0
 
 
-def _section_span(lines: list[str], is_wanted) -> tuple[int, int] | None:
-    """First ``## `` heading that ``is_wanted`` accepts, and where it ends.
+def _section_span(lines: list[str], is_wanted) -> tuple[int, int, int] | None:
+    """First heading that ``is_wanted`` accepts, its end and heading line count.
 
-    The section runs up to the next ``## `` heading or the end of the file,
+    The section runs up to the next level-2 heading or the end of the file,
     so a nested ``###`` subsection stays inside it.
     """
     fenced = _fenced_lines(lines)
-    for index, line in enumerate(lines):
-        if index in fenced or not _is_h2(line) or not is_wanted(line):
+    headings = _h2_headings(lines, fenced)
+    for position, (index, heading, count) in enumerate(headings):
+        version = _heading_version(heading)
+        if version is None or not is_wanted(version):
             continue
-        for later in range(index + 1, len(lines)):
-            if later not in fenced and _is_h2(lines[later]):
-                return index, later
-        return index, len(lines)
+        if position + 1 < len(headings):
+            return index, headings[position + 1][0], count
+        return index, len(lines), count
     return None
 
 
 def _has_title(lines: list[str]) -> bool:
     """True when some line outside a fence is a level-1 heading."""
     fenced = _fenced_lines(lines)
-    return any(_H1.match(line) for index, line in enumerate(lines) if index not in fenced)
+    if any(_H1.match(line) for index, line in enumerate(lines) if index not in fenced):
+        return True
+    return any(
+        (setext := _setext_heading(lines, index, fenced)) is not None
+        and setext[0] == 1
+        for index in range(len(lines))
+    )
 
 
 def _with_title(lines: list[str]) -> list[str]:
@@ -164,8 +245,8 @@ def set_unreleased(existing: str, *, body: str) -> str:
         heading = "## [Unreleased]"
         before, after = lines[:index], lines[index:]
     else:
-        index, end = span
-        heading = lines[index].rstrip()
+        index, end, count = span
+        heading = "\n".join(part.rstrip() for part in lines[index : index + count])
         before, after = lines[:index], lines[end:]
 
     while before and not before[-1].strip():
@@ -199,10 +280,8 @@ def insert_release(existing: str, *, version: str, date: str, body: str) -> str:
 
     wanted = normalize_version(version).lower()
     fenced = _fenced_lines(lines)
-    for index, line in enumerate(lines):
-        if index in fenced:
-            continue
-        listed = heading_version(line)
+    for index, heading, _ in _h2_headings(lines, fenced):
+        listed = _heading_version(heading)
         if listed is not None and normalize_version(listed).lower() == wanted:
             raise ChangelogError(
                 f"version {listed} already has a section at line {index + 1}; "

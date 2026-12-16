@@ -1156,3 +1156,36 @@ def test_changelog_refuses_a_version_listed_in_an_indented_heading(release_repo,
     assert code == 1
     assert "v1.0.0" in captured.err
     assert target.read_bytes() == before
+
+
+def test_changelog_refuses_a_version_listed_in_a_setext_heading(release_repo, tmp_path, capsys):
+    target = tmp_path / "CHANGELOG.md"
+    target.write_text(
+        "# Changelog\n\n[v1.0.0] - 2026-01-02\n--------------------\n\n- first release\n",
+        encoding="utf-8",
+    )
+    before = target.read_bytes()
+    code = generate_into_changelog(
+        release_repo, target, "--date", "2026-02-03", "--release-version", "v1.0.0"
+    )
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "v1.0.0" in captured.err
+    assert target.read_bytes() == before
+
+
+def test_changelog_inserts_above_a_setext_release_and_keeps_it(release_repo, tmp_path, capsys):
+    target = tmp_path / "CHANGELOG.md"
+    target.write_text(
+        "# Changelog\n\n[v1.0.0] - 2026-01-02\n--------------------\n\n- first release\n",
+        encoding="utf-8",
+    )
+    code = generate_into_changelog(
+        release_repo, target, "--date", "2026-02-03", "--release-version", "v1.1.0"
+    )
+    capsys.readouterr()
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert text.index("## [v1.1.0] - 2026-02-03") < text.index(
+        "[v1.0.0] - 2026-01-02\n--------------------"
+    )

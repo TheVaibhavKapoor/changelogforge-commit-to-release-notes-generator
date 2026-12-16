@@ -176,3 +176,14 @@ def test_an_already_encoded_repo_url_is_not_encoded_twice():
     )
     assert "[c222222](https://example.com/acme%28app/commit/" in text
     assert "%2528" not in text
+
+
+def test_an_invalid_percent_escape_in_the_repo_url_is_left_alone():
+    text = render_markdown(
+        [make("fix: stop crash", short_sha="c222222")],
+        from_ref="a",
+        to_ref="b",
+        repo_url="https://example.com/acme%zz",
+    )
+    assert "[c222222](https://example.com/acme%zz/commit/" in text
+    assert "%25zz" not in text
