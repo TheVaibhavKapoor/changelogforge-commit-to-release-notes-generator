@@ -1,4 +1,4 @@
-# PROGRESS — changelogforge builder shift, 2026-12-15
+# PROGRESS — changelogforge builder shift, 2026-12-16
 
 Branch: `feat/changelog-file-maintenance` (PR #2, open, mergeable, not merged).
 PRs open: #1 and #2 — two waiting, under the 3-PR cap. Nothing merged; the
@@ -6,59 +6,63 @@ daily reviewer merges.
 
 ## Done this shift
 
-Phase 16, two commits on PR #2: `9029336`
-(`fix: keep a repo url with a paren from cutting the commit link short`) and
-`ec65217` (`docs: phase 16, safe link destinations`).
-CI run 49476080604 green on 3.10, 3.12 and 3.13; PR #2 mergeable.
+Phase 17 on PR #2: `57f3bc5` fix and tests, then this docs commit.
 
-The bug: a `)` in the base URL ended the markdown link destination there, so the
-rest of the URL and the closing paren were printed as text, at exit 0.
+The bug: Markdown allows a setext heading — a text line underlined with `---`
+(h2) or `===` (h1). The release scan only knew `## ` headings, so:
 
-    $ changelogforge generate --from HEAD~1 --to HEAD --repo-url 'https://example.com/acme)app'
-    - beta ([cf8558a](https://example.com/acme)app/commit/cf8558a...))
+- a duplicate release written as `[v1.0.0] - 2026-01-02` over `---` was not
+  refused and a second v1.0.0 section was added at exit 0;
+- a `[v1.0.0]` line above an existing setext release was skipped or the new
+  release landed below it;
+- refreshing a setext `Unreleased` section replaced the heading line and lost
+  its underline, turning it into a paragraph;
+- a `Changelog` title underlined with `===` was not recognised, so
+  `# Changelog` was added above it.
 
-Now:
+Now setext release and title headings are read as headings, and the underline
+is kept.
 
-    - beta ([cf8558a](https://example.com/acme%29app/commit/cf8558a...))
-
-- `changelogforge/render.py` — `_DESTINATION_ESCAPES` and `_link_destination()`
-  percent-encode `(`, `)`, `[`, `]`, `<`, `>`, `\` in the link destination only.
-  `%` is untouched, so an already-encoded URL is not encoded twice.
-- Tests first: `tests/test_render.py` +10 (7 parametrised over the characters,
-  the confirmed `)` truncation, the balanced-paren case, the no-double-encode
-  guard) and `tests/test_cli.py` +2 — all red before the change.
-- Checked with a CommonMark parser (markdown-it-py, not a dependency): on the old
-  output `)` yielded `href=https://example.com/acme`; now the whole URL.
+- `changelogforge/changelog.py` — `_setext_heading()` finds the heading text
+  (walking a multi-line paragraph back to its first line) and rejects indented
+  code (4 spaces or a tab), blank lines, list items, quotes, fences, thematic
+  rules, ATX lines and link reference definitions; `_h2_headings()` lists ATX
+  and setext h2 headings; `_has_title()`, `_insert_index()`, `_section_span()`
+  and the duplicate check use them; `set_unreleased()` writes back the whole
+  setext heading including its underline.
+- Tests first: `tests/test_changelog.py` +7 (6 red) and `tests/test_cli.py` +2
+  (both red). Guard tests (passed both ways) pin a tab-indented `##` heading
+  as code and `%zz` in `repo_url` as untouched in `tests/test_render.py`.
+- README, CHANGELOG, docs/PLAN.md updated. README also corrected its stale
+  claim that a four-space code block's `##` lines still read as headings.
 
 ## Checks run
 
-- `python3 -m pytest -o addopts="" -q` → 213 passed (201 before).
-- Fresh venv `pip install .`, console script: `--help` exit 0; the `)` URL prints
-  the encoded link, exit 0.
-- Real change and non-change runs against /tmp/rp, plus `--changelog` insert.
-- CI 49476080604 green on 3.10, 3.12, 3.13.
+- `python3 -m pytest -o addopts="" -q` → 225 passed (213 before).
+- Manual CLI run on a temp repo with a setext v1.0.0: duplicate exits 1 with
+  `version v1.0.0 already has a section at line 3`, new v1.1.0 exits 0 and is
+  inserted above the setext heading, underline intact.
+- CI for the pushed head: see PR #2 (n/a if push failed).
 
 ## Next
 
-- A `repo_url` ending in `/` is stripped once only — two trailing slashes leave
-  one (`rstrip` handles it, so this is fine); check instead that a `repo_url`
-  with `%` + invalid escape (`%zz`) is passed through untouched (documented).
-- Setext headings (`===` / `---` under a line) are not recognised; document in
-  README Limits or support them.
-- A tab-indented `##` heading: a tab is four columns, so it is code — pin it with
-  a guard test so nobody "fixes" it later.
+- Review any findings the daily reviewer leaves on PR #2.
+- Check `_insert_index()` when a title is followed by a setext intro paragraph
+  and no `## ` headings exist — covered by `_setext_heading` break, add a
+  direct test if a bug appears.
+- `--from`/`--to` on a repo with no tags, or a commit message with only a
+  `BREAKING CHANGE:` footer and no type — look for the next real gap.
 
 ## Decisions
 
-- Percent-encode rather than refuse: a URL with a paren is legal and the link
-  still resolves; refusing would break a working URL. Spaces and line breaks
-  stay refused (exit 2) because they change the line structure, not just the URL.
-- Encode the whole set (`[`, `]`, `<`, `>`, `\`), not only the confirmed `)`: a
-  bare destination that is invalid per CommonMark should not depend on the
-  renderer.
+- Support setext rather than document-only: the duplicate and underline-loss
+  failures are silent at exit 0, the same class as Phases 12 and 15.
+- Multi-line paragraph above `---`: treated as a setext heading starting at
+  the paragraph's first line, matching CommonMark; a version on a later line of
+  that paragraph is not treated as the heading version.
 
 ## Needs you
 
 - Merge PR #1, then PR #2 (the builder never merges).
 - Pick a licence; the repository still has none.
-- The two PRs have no reviewer decision yet (`reviewDecision` empty).
+- Post the shift comment on PR #2 if it was not posted automatically.

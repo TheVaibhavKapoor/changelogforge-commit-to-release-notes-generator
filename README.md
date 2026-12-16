@@ -62,7 +62,7 @@ The output above is a real run of the command on a test repository.
 | `--to REF` | end ref, included in the notes (default: `HEAD`) |
 | `-o`, `--output FILE` | write to a file instead of stdout; nothing is printed on success |
 | `--json` | emit JSON instead of markdown |
-| `--repo-url URL` | base URL used to link commit SHAs, e.g. `https://github.com/acme/app`; overrides the config file. A value with a space or line break is refused with exit code 2; `(`, `)`, `[`, `]`, `<`, `>` and `\` in the URL are percent-encoded in the link so it cannot break |
+| `--repo-url URL` | base URL used to link commit SHAs, e.g. `https://github.com/acme/app`; overrides the config file. A value with a space or line break is refused with exit code 2; `(`, `)`, `[`, `]`, `<`, `>` and `\` in the URL are percent-encoded in the link so it cannot break; an existing `%` sequence, even `%zz`, is left as it is |
 | `--include-merges` | include merge commits (skipped by default) |
 | `--config FILE` | use this config file instead of `.changelogforge.toml` in the repository root |
 | `--changelog FILE` | insert the release into this existing `CHANGELOG.md`; cannot be combined with `--output` or `--json` |
@@ -284,7 +284,8 @@ All notable changes.
   `changelogforge: version v1.1.0 already has a section at line 5; remove it
   first to regenerate it` and exit code 1. Brackets and a leading `v` are
   ignored when matching, so `## v1.1.0` and `## [1.1.0]` both count, and the
-  heading may be indented by up to three spaces, as Markdown allows.
+  heading may be indented by up to three spaces and may be either ATX
+  (`## [1.1.0]`) or setext (the line underlined with `---`), as Markdown allows.
 - `--dry-run` writes nothing and prints the whole file it would produce, with
   `changelogforge: dry run, CHANGELOG.md was not written` on stderr.
 - A range with no user-facing changes leaves the file untouched and exits 0.
@@ -366,8 +367,10 @@ Errors go to stderr; stdout stays empty so the output can be piped.
   follows it: `## [1.1.0]`, `## v1.1.0 - 2024-01-02`,
   `## [1.1.0](compare-url) (2024-01-02)` and `## 1.1.0 (2024-01-02)` all mean
   the same version, and a second section for it is refused. A heading
-  indented by up to three spaces is still a heading; four spaces make the
-  line code, so it is read as text and left alone.
+  indented by up to three spaces is still a heading; four spaces or a tab
+  make the line code, so it is read as text and left alone. A setext heading
+  (`[1.1.0]` underlined with `---`, or a title underlined with `===`) names
+  the same version and title as its ATX form.
 - The changelog is read as UTF-8. A file that is not valid UTF-8 is refused
   with exit 1 and left untouched, and a leading UTF-8 BOM is kept as it was.
   `--dry-run` writes the same bytes to stdout, so redirecting it over the file
@@ -378,8 +381,8 @@ Errors go to stderr; stdout stays empty so the output can be piped.
   character with at least as many of them) is an example, not a release: it
   neither blocks a release of that version nor becomes an insertion point or
   the end of a section. An unclosed fence runs to the end of the file, so
-  headings after it are text; an indented four-space code block is not
-  recognised and its `##` lines still read as headings.
+  headings after it are text; a line indented four spaces or with a tab is
+  code, so its `##` line does not read as a heading.
 - Control characters (`\x00`–`\x1f`) other than tab and newline are stripped
   from a commit message before rendering, so a message that contains one cannot
   break the reader or the markdown output. A control character sitting between

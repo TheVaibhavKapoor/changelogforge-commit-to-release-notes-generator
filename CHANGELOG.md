@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- A release or title written as a setext heading (text underlined with `---`
+  or `===`) was not recognised: a duplicate release could be added and
+  refreshing a setext `[Unreleased]` section dropped its underline. Setext
+  headings are now read as headings.
 - A `repo_url` or `--repo-url` containing `)` truncated the commit link
   there and spilled the rest of the URL into the changelog at exit 0; `(`,
   `[`, `]`, `<`, `>` and `\` are not legal in a bare destination either.

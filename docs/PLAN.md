@@ -361,3 +361,25 @@ the renderer must make it safe rather than trust it.
 Acceptance: `generate --repo-url 'https://example.com/acme(rg'` and the same
 with `)` write a changelog whose commit link still ends in the 40-character SHA,
 and `--changelog` inserts that release normally.
+
+## Phase 17: setext headings are headings
+
+Goal: Markdown also writes a heading as a text line underlined with `===`
+(level 1) or `---` (level 2). Those headings were invisible to the release
+scan, so a setext release could be duplicated and a setext `[Unreleased]`
+section lost its underline when refreshed.
+
+- [x] `_setext_heading()`, `_h2_headings()` and `_has_title()` recognise setext
+      headings outside fenced blocks and reject indented code, blank lines,
+      list items, rules and link reference definitions as heading text; the
+      duplicate check, `_insert_index()`, `_section_span()` and `set_unreleased()`
+      all use them, and a setext `[Unreleased]` heading keeps its underline.
+- [x] Tests first: 7 cases in `tests/test_changelog.py` (6 red) and 2 in
+      `tests/test_cli.py` (both red), including the file staying byte-identical
+      when a setext duplicate is refused.
+- [x] Guard tests pin a tab-indented `##` heading as code and an existing `%zz`
+      in `repo_url` as untouched by link encoding.
+
+Acceptance: a duplicate listed under a `---` underline exits 1 with the file
+untouched, a new release goes above it, a `===` title is kept without adding
+`# Changelog`, and `--unreleased` keeps a setext heading's underline.
