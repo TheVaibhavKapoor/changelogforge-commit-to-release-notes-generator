@@ -230,3 +230,30 @@ def test_ordinary_titles_and_urls_are_still_accepted(repo):
     assert config.sections == (("fix", "Bug Fixes (core) & API: 2nd pass"),)
     assert config.other_title == "Everything Else"
     assert config.repo_url == "https://example.com/acme/app.git"
+
+
+def test_non_utf8_config_reports_the_file_and_how_to_fix_it(repo):
+    (repo / CONFIG_NAME).write_bytes(b'other_title = "caf\xe9"\n')
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    message = str(error.value)
+    assert CONFIG_NAME in message
+    assert "UTF-8" in message
+    assert "byte 18" in message
+
+
+def test_directory_as_explicit_config_is_an_error(repo):
+    folder = repo / "confdir"
+    folder.mkdir()
+    with pytest.raises(ConfigError) as error:
+        load_config(repo, folder)
+    message = str(error.value)
+    assert "confdir" in message
+    assert "is a directory" in message
+
+
+def test_directory_at_the_default_config_path_is_an_error(repo):
+    (repo / CONFIG_NAME).mkdir()
+    with pytest.raises(ConfigError) as error:
+        load_config(repo)
+    assert "is a directory" in str(error.value)

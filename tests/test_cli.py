@@ -1189,3 +1189,27 @@ def test_changelog_inserts_above_a_setext_release_and_keeps_it(release_repo, tmp
     assert text.index("## [v1.1.0] - 2026-02-03") < text.index(
         "[v1.0.0] - 2026-01-02\n--------------------"
     )
+
+
+def test_non_utf8_config_exits_two_naming_the_file(release_repo, capsys):
+    (release_repo / ".changelogforge.toml").write_bytes(b'other_title = "caf\xe9"\n')
+    code = run(["generate", "--repo", str(release_repo), "--from", "v1.0.0", "--to", "v1.1.0"])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert ".changelogforge.toml" in captured.err
+    assert "not valid UTF-8" in captured.err
+    assert "save it as UTF-8" in captured.err
+    assert captured.out == ""
+
+
+def test_config_directory_exits_two_saying_so(release_repo, capsys):
+    folder = release_repo / "confdir"
+    folder.mkdir()
+    code = run(
+        ["check", "--repo", str(release_repo), "--from", "v1.0.0", "--to", "v1.1.0",
+         "--config", str(folder)]
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "is a directory" in captured.err
+    assert captured.out == ""

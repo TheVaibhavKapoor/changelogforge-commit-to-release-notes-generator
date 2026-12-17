@@ -144,6 +144,11 @@ def load_config(repo: Path, explicit: Path | None = None) -> Config:
     repository root is used when present, otherwise the built-in defaults.
     """
     path = explicit if explicit is not None else repo / CONFIG_FILENAME
+    if path.is_dir():
+        raise ConfigError(
+            f"config file {path} is a directory; point --config at a TOML file "
+            "or remove the directory"
+        )
     if not path.is_file():
         if explicit is not None:
             raise ConfigError(f"config file not found: {path}")
@@ -151,9 +156,16 @@ def load_config(repo: Path, explicit: Path | None = None) -> Config:
 
     _require_toml_reader(path)
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ConfigError(
+            f"{path}: is not valid UTF-8 ({exc.reason} at byte {exc.start}); "
+            "save it as UTF-8 and retry"
+        ) from exc
     except OSError as exc:
         raise ConfigError(f"cannot read {path}: {exc}") from exc
+    try:
+        data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{path}: invalid TOML: {exc}") from exc
 
