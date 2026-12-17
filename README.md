@@ -104,6 +104,9 @@ feat = "New Features"
 fix = "Fixes"
 ```
 
+- The config file is read as UTF-8. A file that is not valid UTF-8 is refused
+  with exit code 2, naming the file and byte; save it as UTF-8 and retry.
+  `--config` pointing at a directory is refused the same way.
 - Section order is the order of the keys in `[sections]`; a type left out of
   the file falls into `other_title` (and `check` flags it).
 - Section type names are read case-insensitively (`Feat` and `feat` both mean

@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- A non-UTF-8 `.changelogforge.toml` (or `--config` file) exited 2 with the
+  bare codec error and no file name; it now names the file and byte and says
+  to save it as UTF-8. `--config` pointing at a directory now says it is a
+  directory instead of "not found".
 - A release or title written as a setext heading (text underlined with `---`
   or `===`) was not recognised: a duplicate release could be added and
   refreshing a setext `[Unreleased]` section dropped its underline. Setext

@@ -383,3 +383,23 @@ section lost its underline when refreshed.
 Acceptance: a duplicate listed under a `---` underline exits 1 with the file
 untouched, a new release goes above it, a `===` title is kept without adding
 `# Changelog`, and `--unreleased` keeps a setext heading's underline.
+
+## Phase 18: config read errors name the file and the fix
+
+Goal: a `.changelogforge.toml` saved in a non-UTF-8 encoding (Latin-1, UTF-16)
+failed with the bare Python codec error, `changelogforge: 'utf-8' codec can't
+decode byte ...`, which named neither the file nor what to do; `--config DIR`
+said the file was "not found".
+
+- [x] `load_config()` catches `UnicodeDecodeError` and raises `ConfigError`
+      naming the file, the byte and the reason, telling the user to save it as
+      UTF-8; exit code stays 2 and stdout stays empty.
+- [x] A path that is a directory — passed to `--config` or sitting at
+      `.changelogforge.toml` — is refused with "is a directory" instead of
+      "not found" or silently ignored.
+- [x] Tests first: 2 in `tests/test_config.py` and 2 in `tests/test_cli.py`,
+      all red before the change, plus a test for a directory at the default
+      config path.
+
+Acceptance: a Latin-1 config exits 2 with stderr naming the file and "save it
+as UTF-8"; `--config DIR` exits 2 saying it is a directory.
