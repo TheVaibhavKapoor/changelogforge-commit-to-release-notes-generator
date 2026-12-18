@@ -1,4 +1,4 @@
-# PROGRESS — changelogforge builder shift, 2026-12-17
+# PROGRESS — changelogforge builder shift, 2026-12-18
 
 Branch: `feat/changelog-file-maintenance` (PR #2, open, mergeable, not merged).
 PRs open: #1 and #2 — two waiting, under the 3-PR cap. Nothing merged; the
@@ -6,56 +6,43 @@ daily reviewer merges.
 
 ## Done this shift
 
-Phase 18 on PR #2: fix and tests, then the docs commit.
+Phase 19 on PR #2: `--to` commit ids vs hex-named tags.
 
-The bug: a `.changelogforge.toml` saved in a non-UTF-8 encoding (Latin-1, UTF-16)
-exited 2 but printed the bare codec error, naming neither the file nor a fix:
-
-```
-changelogforge: 'utf-8' codec can't decode byte 0xe9 in position 18: invalid continuation byte
-```
-
-(It exited 2 only because `UnicodeDecodeError` is a `ValueError` caught by the
-argument/config handler.) `--config DIR` said `config file not found` for a
-directory, and a directory named `.changelogforge.toml` in the repo root was
-silently ignored.
+The bug: `generate --from v1.0.0 --to <5-char sha> --changelog CH.md` exited 0
+and wrote `## [abc12] - 2026-02-03` — a commit id used as the version label —
+because `_looks_like_commit_id()` required 7+ hex digits. Meanwhile a real tag
+named `abcdef0` (7 hex digits) was refused with the "needs
+--release-version" error.
 
 Now:
 
-```
-changelogforge: <repo>/.changelogforge.toml: is not valid UTF-8 (invalid continuation byte at byte 18); save it as UTF-8 and retry
-changelogforge: config file <dir> is a directory; point --config at a TOML file or remove the directory
-```
-
-- `changelogforge/config.py` — `load_config()` checks `path.is_dir()` before
-  `is_file()`, catches `UnicodeDecodeError` around `read_text()` and raises
-  `ConfigError` with the path, reason, byte offset and fix; TOML decoding is a
-  separate try block unchanged.
-- `tests/test_config.py` — 3 tests added first (all red): non-UTF-8 names file,
-  "UTF-8" and byte 18; `--config` directory says "is a directory"; a directory
-  at the default config path is an error.
-- `tests/test_cli.py` — 2 tests added first (both red): non-UTF-8 config exits
-  2, stderr names `.changelogforge.toml` and "save it as UTF-8", stdout empty;
-  `check --config DIR` exits 2 saying "is a directory".
-- `README.md`, `CHANGELOG.md`, `docs/PLAN.md` Phase 18 ticked, `PROGRESS.md`.
+- `changelogforge/gitread.py` — new `is_tag(repo, ref)` checks
+  `refs/tags/<ref>` via `git rev-parse --verify --quiet`.
+- `changelogforge/cli.py` — `_looks_like_commit_id()` matches 4–40 hex
+  digits (git resolves abbreviations from 4), and the `--release-version`
+  requirement applies only when the ref is not an existing tag.
+- `tests/test_cli.py` — 3 cases added first: 5-char SHA exits 2 naming
+  `--release-version` with the changelog byte-identical (red: exited 0);
+  hex tags `abcd` (4) and `abcdef0` (7) accepted as heading versions (the
+  7-char case red: exited 2; the 4-char case a guard green before/after).
+- `tests/test_gitread.py` — 2 tests for `is_tag` (tag true; HEAD, SHA and
+  missing name false).
+- `README.md`, `CHANGELOG.md`, `docs/PLAN.md` Phase 19, `PROGRESS.md`.
 
 ## Checks
 
-- `python3 -m pytest -o addopts="" -q` → 230 passed.
-- Packed wheel in a fresh venv: `changelogforge --help` 0; Latin-1 config
-  exits 2 stdout empty with the new message; `--config DIR` exits 2 naming
-  the directory; `generate --json` exits 0 with valid JSON.
-- `python3 -m py_compile` on the touched modules/tests → 0.
+- `python3 -m pytest -o addopts="" -q` → 235 passed (230 before).
+- `python3 -m py_compile` on changed modules/tests → 0.
+- Packed wheel in a fresh venv: `changelogforge --help` 0; 5-char `--to` with
+  `--changelog` exits 2 with `--to is a commit id or HEAD, so the release
+  heading needs --release-version`; tag `abcd` exits 0 writing
+  `## [abcd] - 2026-02-03`.
 - CI on the pushed head: see PR #2.
 
 ## Next
 
 - A one-line commit `BREAKING CHANGE: ...` with no blank line is rendered as
-  Other Changes, not Breaking Changes (debated: Conventional Commits puts
-  footers in the body; decide and document).
-- A 4–6 character `--to` commit abbreviation (valid to git) is treated as a
-  version label in the changelog heading because `_looks_like_commit_id`
-  requires at least 7 hex digits.
+  Other Changes, not Breaking Changes (decide and document).
 - Review findings on PR #2, if any arrive.
 
 ## Needs you

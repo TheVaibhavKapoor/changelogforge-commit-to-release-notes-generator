@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- `generate --to <sha> --changelog` accepted a 4–6 character commit
+  abbreviation (which git resolves) and wrote it as the release version in
+  `## [abc12]`; it now asks for `--release-version` like a longer SHA. A tag
+  whose name is hex digits now works as the version without
+  `--release-version` instead of being refused.
 - A non-UTF-8 `.changelogforge.toml` (or `--config` file) exited 2 with the
   bare codec error and no file name; it now names the file and byte and says
   to save it as UTF-8. `--config` pointing at a directory now says it is a

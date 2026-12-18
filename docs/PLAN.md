@@ -403,3 +403,20 @@ said the file was "not found".
 
 Acceptance: a Latin-1 config exits 2 with stderr naming the file and "save it
 as UTF-8"; `--config DIR` exits 2 saying it is a directory.
+
+
+## Phase 19: short SHAs and hex-named tags as `--to`
+
+Goal: a `--to` ref that is a 4–6 character commit abbreviation (git resolves
+those) was written as the version label in `## [abc12]`, while a tag named
+with hex digits (7+ characters) was refused for `--release-version`.
+
+- [x] `gitread.is_tag(repo, ref)` checks `refs/tags/<ref>`.
+- [x] `_looks_like_commit_id()` matches 4–40 hex digits, and the CLI only
+      demands `--release-version` when the ref is not an existing tag.
+- [x] Tests first: 1 in `tests/test_gitread.py` pair and 3 cases in
+      `tests/test_cli.py` (short SHA red, 7-char hex tag red, 4-char tag green).
+
+Acceptance: `--to <5-char sha> --changelog FILE` exits 2 naming
+`--release-version` with the file untouched; `--to abcd` and `--to abcdef0`
+when those are tags write `## [abcd]` / `## [abcdef0]`.

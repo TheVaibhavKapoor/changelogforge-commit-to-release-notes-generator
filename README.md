@@ -276,10 +276,12 @@ All notable changes.
   the top: the release is written after it, not above it, so unreleased work
   stays where Keep a Changelog puts it. Nothing else in the file is moved.
 - `--date` pins the heading date instead of using today, and
-  `--release-version` pins the heading itself (needed when `--to` is a SHA or
-  `HEAD`; the ref name is used otherwise). A value already wrapped in brackets
-  is unwrapped, so `--release-version "[v1.1.0]"` writes `## [v1.1.0]` rather
-  than `## [[v1.1.0]]`. The version must be one line: a newline, a stray
+  `--release-version` pins the heading itself (needed when `--to` is `HEAD` or
+  a hex commit id of 4 or more characters that is not a tag; the ref name is
+  used otherwise, including a tag whose name is hex digits). A value already
+  wrapped in brackets is unwrapped, so `--release-version "[v1.1.0]"` writes
+  `## [v1.1.0]` rather than `## [[v1.1.0]]`. The version must be one line: a
+  newline, a stray
   bracket or a blank value exits 2 before the file is read. `Unreleased` (in
   any case, with or without brackets) is refused with exit 2 and a pointer to
   `--unreleased`: it is not a version, and a date on it would be wrong.
