@@ -88,6 +88,15 @@ def rev_parse(repo: Path, ref: str) -> str:
         raise GitError(f"cannot resolve git ref '{ref}': {exc}") from exc
 
 
+def is_tag(repo: Path, ref: str) -> bool:
+    """True when ``refs/tags/<ref>`` exists in ``repo``."""
+    try:
+        _git(Path(repo), ["rev-parse", "--verify", "--quiet", f"refs/tags/{ref}"])
+    except GitError:
+        return False
+    return True
+
+
 def _describe(repo: Path, ref: str) -> str | None:
     """Return the newest tag reachable from ``ref``, or None when there is none."""
     try:

@@ -1,6 +1,13 @@
 import pytest
 
-from changelogforge.gitread import _clean, GitError, previous_tag, read_history, rev_parse
+from changelogforge.gitread import (
+    _clean,
+    GitError,
+    is_tag,
+    previous_tag,
+    read_history,
+    rev_parse,
+)
 from tests.conftest import commit, run_git
 
 
@@ -152,3 +159,14 @@ def test_two_tags_on_one_commit_are_ambiguous(release_repo):
     message = str(error.value)
     assert "v1.0" in message and "v1.0.0" in message
     assert "--from" in message
+
+
+def test_is_tag_true_for_a_tag(release_repo):
+    assert is_tag(release_repo, "v1.1.0") is True
+
+
+def test_is_tag_false_for_a_branch_or_commit_id(release_repo):
+    sha = run_git(release_repo, "rev-parse", "HEAD").strip()
+    assert is_tag(release_repo, "HEAD") is False
+    assert is_tag(release_repo, sha) is False
+    assert is_tag(release_repo, "no-such-tag") is False

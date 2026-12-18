@@ -1213,3 +1213,50 @@ def test_config_directory_exits_two_saying_so(release_repo, capsys):
     assert code == 2
     assert "is a directory" in captured.err
     assert captured.out == ""
+
+
+def test_changelog_needs_a_version_when_to_is_a_short_sha(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    before = target.read_text(encoding="utf-8")
+    sha = run_git(release_repo, "rev-parse", "HEAD").strip()
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            sha[:5],
+            "--changelog",
+            str(target),
+        ]
+    )
+    assert code == 2
+    assert "--release-version" in capsys.readouterr().err
+    assert target.read_text(encoding="utf-8") == before
+
+
+@pytest.mark.parametrize("tag", ["abcd", "abcdef0"])
+def test_changelog_accepts_a_hex_tag_as_the_release_version(
+    release_repo, tmp_path, capsys, tag
+):
+    target = changelog_file(tmp_path)
+    run_git(release_repo, "tag", tag, "HEAD")
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            tag,
+            "--changelog",
+            str(target),
+            "--date",
+            "2026-02-03",
+        ]
+    )
+    assert code == 0
+    assert f"## [{tag}] - 2026-02-03" in target.read_text(encoding="utf-8")
