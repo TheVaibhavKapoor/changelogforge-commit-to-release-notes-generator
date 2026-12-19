@@ -1,49 +1,39 @@
-# PROGRESS — changelogforge builder shift, 2026-12-18
+# PROGRESS — changelogforge builder shift, 2026-12-19
 
-Branch: `feat/changelog-file-maintenance` (PR #2, open, mergeable, not merged).
+Branch: `feat/changelog-file-maintenance` (PR #2, open, not merged).
 PRs open: #1 and #2 — two waiting, under the 3-PR cap. Nothing merged; the
 daily reviewer merges.
 
 ## Done this shift
 
-Phase 19 on PR #2: `--to` commit ids vs hex-named tags.
+Phase 20 on PR #2: a footer-only `BREAKING CHANGE:` commit.
 
-The bug: `generate --from v1.0.0 --to <5-char sha> --changelog CH.md` exited 0
-and wrote `## [abc12] - 2026-02-03` — a commit id used as the version label —
-because `_looks_like_commit_id()` required 7+ hex digits. Meanwhile a real tag
-named `abcdef0` (7 hex digits) was refused with the "needs
---release-version" error.
+The bug: a commit whose entire message is `BREAKING CHANGE: drop the
+--legacy flag` (no body, no blank line) was listed under Other Changes with
+the footer token as text, at exit 0. `BREAKING-CHANGE: …` (hyphen form) was
+worse: the conventional pattern allows hyphens in the type, so it parsed as
+a type named "breaking" and landed in Other Changes too.
 
 Now:
 
-- `changelogforge/gitread.py` — new `is_tag(repo, ref)` checks
-  `refs/tags/<ref>` via `git rev-parse --verify --quiet`.
-- `changelogforge/cli.py` — `_looks_like_commit_id()` matches 4–40 hex
-  digits (git resolves abbreviations from 4), and the `--release-version`
-  requirement applies only when the ref is not an existing tag.
-- `tests/test_cli.py` — 3 cases added first: 5-char SHA exits 2 naming
-  `--release-version` with the changelog byte-identical (red: exited 0);
-  hex tags `abcd` (4) and `abcdef0` (7) accepted as heading versions (the
-  7-char case red: exited 2; the 4-char case a guard green before/after).
-- `tests/test_gitread.py` — 2 tests for `is_tag` (tag true; HEAD, SHA and
-  missing name false).
-- `README.md`, `CHANGELOG.md`, `docs/PLAN.md` Phase 19, `PROGRESS.md`.
+- `changelogforge/commits.py` — when there is no `type:` subject,
+  `_breaking_note(subject)` runs on the whole message; the note becomes the
+  description (no duplicate sub-note). A `BREAKING-CHANGE:` prefix beats the
+  conventional match.
+- `tests/test_commits.py` — 3 cases written first (two red: footer-only and
+  hyphen form both had `breaking=False`; one guard: `feat:` whose subject
+  mentions the footer stays non-breaking).
 
-## Checks
+Verification:
 
-- `python3 -m pytest -o addopts="" -q` → 235 passed (230 before).
-- `python3 -m py_compile` on changed modules/tests → 0.
-- Packed wheel in a fresh venv: `changelogforge --help` 0; 5-char `--to` with
-  `--changelog` exits 2 with `--to is a commit id or HEAD, so the release
-  heading needs --release-version`; tag `abcd` exits 0 writing
-  `## [abcd] - 2026-02-03`.
-- CI on the pushed head: see PR #2.
+- `python3 -m pytest -o addopts="" -q` → 238 passed (235 before).
+- E2E in a temp repo: commit `BREAKING CHANGE: drop the --legacy flag`
+  renders `- drop the --legacy flag (5276c8f)` under Breaking Changes,
+  exit 0.
 
 ## Next
 
-- A one-line commit `BREAKING CHANGE: ...` with no blank line is rendered as
-  Other Changes, not Breaking Changes (decide and document).
-- Review findings on PR #2, if any arrive.
+- Review findings on PR #2, or a tag/ref edge from the plan.
 
 ## Needs you
 

@@ -225,6 +225,7 @@ changelogforge generate --from v1.0.0 --to HEAD --json
 | `feat(api): add health endpoint` | Features, scope `api` |
 | `feat!: drop node 18` | Breaking Changes |
 | `refactor: split parser` with body `BREAKING CHANGE: …` | Breaking Changes, with the note as a sub-bullet |
+| `BREAKING CHANGE: drop the --legacy flag` (whole message) | Breaking Changes, the note as the bullet |
 | `fix: stop crash (#123)` | Bug Fixes, PR number 123 |
 | `random tidy up` | Other Changes, subject kept verbatim |
 

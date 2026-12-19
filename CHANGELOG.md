@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- A commit whose entire message is `BREAKING CHANGE: …` (no body, no blank
+  line) was listed under Other Changes with the footer token as text; it is
+  now Breaking Changes with the note as the bullet. `BREAKING-CHANGE: …`
+  (hyphen form) is read the same way instead of as a conventional type named
+  "breaking".
 - `generate --to <sha> --changelog` accepted a 4–6 character commit
   abbreviation (which git resolves) and wrote it as the release version in
   `## [abc12]`; it now asks for `--release-version` like a longer SHA. A tag

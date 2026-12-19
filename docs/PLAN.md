@@ -420,3 +420,19 @@ with hex digits (7+ characters) was refused for `--release-version`.
 Acceptance: `--to <5-char sha> --changelog FILE` exits 2 naming
 `--release-version` with the file untouched; `--to abcd` and `--to abcdef0`
 when those are tags write `## [abcd]` / `## [abcdef0]`.
+
+## Phase 20: a footer-only `BREAKING CHANGE:` commit
+
+Goal: a commit whose entire message is `BREAKING CHANGE: …` (no body, no
+blank line) was listed under Other Changes with the footer token as text,
+and `BREAKING-CHANGE: …` was parsed as a conventional type named "breaking".
+
+- [x] `parse_commit()` treats a footer-only message as an explicit breaking
+      marker: breaking, the note as the description, no duplicate sub-note.
+- [x] `BREAKING-CHANGE: …` wins over the conventional pattern (its type
+      pattern allows hyphens) and is read the same way.
+- [x] Tests first: 3 cases in `tests/test_commits.py` (two red before the
+      change, one guard for a subject that merely mentions the footer).
+
+Acceptance: a commit `BREAKING CHANGE: drop the --legacy flag` renders
+`- drop the --legacy flag (sha)` under Breaking Changes at exit 0.
