@@ -124,3 +124,27 @@ def test_breaking_change_note_stops_at_a_blank_line():
         "A later paragraph is release prose, not part of the note.",
     )
     assert commit.breaking_note == "--old is now --new."
+
+
+def test_footer_only_message_is_breaking():
+    # A commit whose entire message is the footer, with no blank line and no
+    # body, is still an explicit breaking marker: the note becomes the entry.
+    commit = make("BREAKING CHANGE: drop the --legacy flag")
+    assert commit.breaking is True
+    assert commit.description == "drop the --legacy flag"
+    assert commit.breaking_note is None
+    assert commit.type is None
+
+
+def test_footer_only_message_hyphen_form_is_breaking():
+    commit = make("BREAKING-CHANGE: the shim module is gone")
+    assert commit.breaking is True
+    assert commit.description == "the shim module is gone"
+
+
+def test_conventional_subject_that_merely_mentions_the_footer_stays_non_breaking():
+    # `type:` wins the subject, so this is a normal feat whose description
+    # happens to contain the words.
+    commit = make("feat: note BREAKING CHANGE: details in the readme")
+    assert commit.breaking is False
+    assert commit.description == "note BREAKING CHANGE: details in the readme"

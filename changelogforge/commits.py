@@ -68,6 +68,7 @@ def parse_commit(
     Raises ``ValueError`` when the subject is blank: a commit without a
     subject cannot be described in release notes.
     """
+    subject_footer_only = False
     subject = (subject or "").strip().splitlines()[0].strip() if (subject or "").strip() else ""
     if not subject:
         raise ValueError("commit subject must not be empty")
@@ -78,6 +79,10 @@ def parse_commit(
         pr_number = int(merge_match.group("pr"))
 
     conventional = CONVENTIONAL_RE.match(subject)
+    if conventional and BREAKING_FOOTER_RE.match(subject):
+        # `BREAKING-CHANGE: ...` also matches the conventional pattern (the
+        # type may contain hyphens); the explicit footer wins.
+        conventional = None
     commit_type = scope = None
     description = subject
     breaking = False
@@ -94,6 +99,16 @@ def parse_commit(
         description = pr_match.group("desc").strip() or description
 
     note = _breaking_note(body)
+    if note is None and conventional is None:
+        # A footer-only message (``BREAKING CHANGE: ...`` as the whole commit
+        # message, no body) has no `type:` subject; the note becomes the
+        # description instead of repeating the footer token as both text and
+        # sub-note.
+        subject_note = _breaking_note(subject)
+        if subject_note is not None:
+            note = subject_note
+            description = subject_note
+            subject_footer_only = True
     breaking = breaking or note is not None
 
     return Commit(
@@ -109,5 +124,5 @@ def parse_commit(
         breaking=breaking,
         pr_number=pr_number,
         is_merge=is_merge,
-        breaking_note=note,
+        breaking_note=None if subject_footer_only else note,
     )
