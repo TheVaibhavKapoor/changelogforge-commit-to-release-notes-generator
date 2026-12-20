@@ -166,7 +166,7 @@ def _generate(args: argparse.Namespace) -> int:
             return 2
 
     release_date = None
-    if args.date:
+    if args.date is not None:
         try:
             release_date = datetime.date.fromisoformat(args.date)
         except ValueError:
@@ -196,7 +196,11 @@ def _generate(args: argparse.Namespace) -> int:
 
     try:
         config = _read_config(args)
-        from_ref = args.from_ref or previous_tag(Path(args.repo), args.to_ref)
+        from_ref = (
+            args.from_ref
+            if args.from_ref is not None
+            else previous_tag(Path(args.repo), args.to_ref)
+        )
         commits = read_history(
             Path(args.repo),
             from_ref,
@@ -208,7 +212,7 @@ def _generate(args: argparse.Namespace) -> int:
 
     version = None
     if changelog_path is not None and not args.unreleased:
-        version = args.release_version or args.to_ref
+        version = args.release_version if args.release_version is not None else args.to_ref
         if (
             args.release_version is None
             and _looks_like_commit_id(version)
@@ -326,16 +330,17 @@ def _release_option_problem(args: argparse.Namespace) -> str | None:
             ("--release-version", args.release_version),
             ("--date", args.date),
         ):
-            if value:
+            if value is not None:
                 return f"{flag} cannot be combined with --unreleased; it has no heading or date"
     if args.changelog is None:
         for flag, value in (
             ("--release-version", args.release_version),
             ("--date", args.date),
-            ("--dry-run", args.dry_run),
         ):
-            if value:
+            if value is not None:
                 return f"{flag} only applies with --changelog"
+        if args.dry_run:
+            return "--dry-run only applies with --changelog"
         return None
     if args.json:
         return "--json cannot be combined with --changelog; the changelog is always markdown"
@@ -509,7 +514,11 @@ def _check(args: argparse.Namespace) -> int:
     """Report commits a `generate` run would put under "Other Changes"."""
     try:
         config = _read_config(args)
-        from_ref = args.from_ref or previous_tag(Path(args.repo), args.to_ref)
+        from_ref = (
+            args.from_ref
+            if args.from_ref is not None
+            else previous_tag(Path(args.repo), args.to_ref)
+        )
         commits = read_history(
             Path(args.repo),
             from_ref,

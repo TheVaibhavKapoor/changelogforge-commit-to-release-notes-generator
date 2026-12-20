@@ -68,6 +68,8 @@ def title_problem(value: str) -> str | None:
 
 def repo_url_problem(value: str) -> str | None:
     """Why ``value`` cannot be the commit link base, or ``None`` when it can."""
+    if not value:
+        return "must be a non-empty URL, got an empty value"
     found = _control_characters(value)
     if found:
         return f"must be one URL without line breaks, got {_found(found)}"

@@ -1260,3 +1260,92 @@ def test_changelog_accepts_a_hex_tag_as_the_release_version(
     )
     assert code == 0
     assert f"## [{tag}] - 2026-02-03" in target.read_text(encoding="utf-8")
+
+
+def test_empty_release_version_is_refused(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    before = target.read_bytes()
+    code = generate_into_changelog(
+        release_repo, target, "--date", "2026-02-03", "--release-version", ""
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--release-version" in captured.err
+    assert captured.out == ""
+    assert target.read_bytes() == before
+
+
+def test_empty_date_with_changelog_is_refused(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    before = target.read_bytes()
+    code = generate_into_changelog(
+        release_repo, target, "--date", "", "--release-version", "v1.1.0"
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--date" in captured.err
+    assert target.read_bytes() == before
+
+
+def test_empty_date_without_changelog_is_refused(release_repo, capsys):
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "v1.1.0",
+            "--date",
+            "",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--date" in captured.err
+    assert "only applies with --changelog" in captured.err
+    assert captured.out == ""
+
+
+def test_empty_release_version_with_unreleased_is_refused(release_repo, tmp_path, capsys):
+    target = changelog_file(tmp_path)
+    before = target.read_bytes()
+    code = generate_into_changelog(
+        release_repo, target, "--unreleased", "--release-version", ""
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--release-version" in captured.err
+    assert "cannot be combined with --unreleased" in captured.err
+    assert target.read_bytes() == before
+
+
+def test_empty_repo_url_is_refused(release_repo, capsys):
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "v1.1.0",
+            "--repo-url",
+            "",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--repo-url" in captured.err
+    assert captured.out == ""
+
+
+def test_empty_from_ref_is_refused(release_repo, capsys):
+    code = run(
+        ["generate", "--repo", str(release_repo), "--from", "", "--to", "v1.1.0"]
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert captured.out == ""
+    assert "changelogforge:" in captured.err
