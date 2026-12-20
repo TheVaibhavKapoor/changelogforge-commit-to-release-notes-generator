@@ -1,4 +1,4 @@
-# PROGRESS — changelogforge builder shift, 2026-12-19
+# PROGRESS — changelogforge builder shift, 2026-12-20
 
 Branch: `feat/changelog-file-maintenance` (PR #2, open, not merged).
 PRs open: #1 and #2 — two waiting, under the 3-PR cap. Nothing merged; the
@@ -6,34 +6,32 @@ daily reviewer merges.
 
 ## Done this shift
 
-Phase 20 on PR #2: a footer-only `BREAKING CHANGE:` commit.
+Phase 21 on PR #2: flags given an empty value are errors, not omissions.
 
-The bug: a commit whose entire message is `BREAKING CHANGE: drop the
---legacy flag` (no body, no blank line) was listed under Other Changes with
-the footer token as text, at exit 0. `BREAKING-CHANGE: …` (hyphen form) was
-worse: the conventional pattern allows hyphens in the type, so it parsed as
-a type named "breaking" and landed in Other Changes too.
+The bug: `--release-version ""`, `--date ""`, `--repo-url ""` and
+`--from ""` were tested for truthiness, so an explicitly supplied empty
+value was treated as if the flag were absent. The tool silently fell back to
+`--to`, today's date, the config `repo_url` or the newest tag and exited 0.
 
 Now:
 
-- `changelogforge/commits.py` — when there is no `type:` subject,
-  `_breaking_note(subject)` runs on the whole message; the note becomes the
-  description (no duplicate sub-note). A `BREAKING-CHANGE:` prefix beats the
-  conventional match.
-- `tests/test_commits.py` — 3 cases written first (two red: footer-only and
-  hyphen form both had `breaking=False`; one guard: `feat:` whose subject
-  mentions the footer stays non-breaking).
+- `changelogforge/cli.py` — the `--unreleased` / `--changelog` option checks
+  and the `--date` parser use `is not None`; `--from ""` goes to git (which
+  refuses it) and `--release-version ""` goes to the heading validator.
+- `changelogforge/config.py` — `repo_url_problem("")` reports an empty URL.
+- `tests/test_cli.py` — 6 cases written first (all red: each exited 0).
 
 Verification:
 
-- `python3 -m pytest -o addopts="" -q` → 238 passed (235 before).
-- E2E in a temp repo: commit `BREAKING CHANGE: drop the --legacy flag`
-  renders `- drop the --legacy flag (5276c8f)` under Breaking Changes,
-  exit 0.
+- `python3 -m pytest -o addopts="" -q` → 244 passed (238 before).
+- Packed wheel in a fresh venv: `--help` 0; `--release-version ""` 2;
+  `--date ""` 2; `--repo-url ""` 2; `--from ""` 2 for `generate` and
+  `check`; `--to ""` 2; valid `--dry-run` and `--json` 0.
 
 ## Next
 
-- Review findings on PR #2, or a tag/ref edge from the plan.
+- Review findings on PR #2, or the next tag/ref edge from the plan (e.g.
+  annotated tag objects, `--from` equal to a branch name).
 
 ## Needs you
 

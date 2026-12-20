@@ -436,3 +436,20 @@ and `BREAKING-CHANGE: …` was parsed as a conventional type named "breaking".
 
 Acceptance: a commit `BREAKING CHANGE: drop the --legacy flag` renders
 `- drop the --legacy flag (sha)` under Breaking Changes at exit 0.
+
+## Phase 21: flags given an empty value are errors, not omissions
+
+Goal: `--release-version ""`, `--date ""`, `--repo-url ""` and `--from ""`
+were treated as if the flag were left out and silently fell back to `--to`,
+today's date, the config URL or the newest tag, at exit 0.
+
+- [x] `_release_option_problem()` and `--date` check `is not None`, so an
+      empty value is validated and refused with exit 2.
+- [x] `--from ""` is passed to git (which refuses to resolve it) instead of
+      falling back to `previous_tag`; `--release-version ""` is passed to the
+      heading validator instead of falling back to `--to`.
+- [x] `repo_url_problem("")` reports an empty URL, so `--repo-url ""` exits 2.
+- [x] Tests first: 6 cases in `tests/test_cli.py` (all red before the change).
+
+Acceptance: each empty-value flag exits 2 with a message naming the flag and
+stdout empty; valid flags still exit 0.

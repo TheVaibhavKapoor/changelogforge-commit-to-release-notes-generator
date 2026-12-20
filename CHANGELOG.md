@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- Flags passed an explicit empty value (`--release-version ""`,
+  `--date ""`, `--repo-url ""`, `--from ""`) were treated as if omitted and
+  silently fell back to `--to`, today's date, the config URL or the newest
+  tag, at exit 0. They now exit 2 naming the flag, with the file untouched.
 - A commit whose entire message is `BREAKING CHANGE: …` (no body, no blank
   line) was listed under Other Changes with the footer token as text; it is
   now Breaking Changes with the note as the bullet. `BREAKING-CHANGE: …`
