@@ -88,13 +88,21 @@ def rev_parse(repo: Path, ref: str) -> str:
         raise GitError(f"cannot resolve git ref '{ref}': {exc}") from exc
 
 
-def is_tag(repo: Path, ref: str) -> bool:
-    """True when ``refs/tags/<ref>`` exists in ``repo``."""
+def tag_name(repo: Path, ref: str) -> str | None:
+    """Return the tag name ``ref`` spells (``v1.0`` or ``refs/tags/v1.0``), else None."""
+    name = ref[len("refs/tags/"):] if ref.startswith("refs/tags/") else ref
+    if not name:
+        return None
     try:
-        _git(Path(repo), ["rev-parse", "--verify", "--quiet", f"refs/tags/{ref}"])
+        _git(Path(repo), ["show-ref", "--verify", "--quiet", f"refs/tags/{name}"], timeout=10.0)
     except GitError:
-        return False
-    return True
+        return None
+    return name
+
+
+def is_tag(repo: Path, ref: str) -> bool:
+    """True when ``ref`` names a tag in ``repo``."""
+    return tag_name(repo, ref) is not None
 
 
 def _describe(repo: Path, ref: str) -> str | None:

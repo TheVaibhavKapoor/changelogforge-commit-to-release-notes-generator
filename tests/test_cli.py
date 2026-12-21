@@ -1349,3 +1349,76 @@ def test_empty_from_ref_is_refused(release_repo, capsys):
     assert code == 2
     assert captured.out == ""
     assert "changelogforge:" in captured.err
+
+
+def test_changelog_with_a_full_refs_tags_to_uses_the_bare_tag_name(
+    release_repo, tmp_path, capsys
+):
+    target = changelog_file(tmp_path)
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "refs/tags/v1.1.0",
+            "--changelog",
+            str(target),
+            "--date",
+            "2026-02-03",
+        ]
+    )
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert "## [v1.1.0] - 2026-02-03" in text
+    assert "refs/tags/" not in text
+
+
+def test_changelog_with_a_full_refs_tags_hex_tag_does_not_need_release_version(
+    release_repo, tmp_path, capsys
+):
+    target = changelog_file(tmp_path)
+    run_git(release_repo, "tag", "abcdef0", "HEAD")
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "refs/tags/abcdef0",
+            "--changelog",
+            str(target),
+            "--date",
+            "2026-02-03",
+        ]
+    )
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert "## [abcdef0] - 2026-02-03" in text
+
+
+def test_changelog_with_a_missing_full_refs_tags_to_exits_two(
+    release_repo, tmp_path, capsys
+):
+    target = changelog_file(tmp_path)
+    before = target.read_text(encoding="utf-8")
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "refs/tags/v9.9.9",
+            "--changelog",
+            str(target),
+        ]
+    )
+    assert code == 2
+    assert capsys.readouterr().err.strip()
+    assert target.read_text(encoding="utf-8") == before

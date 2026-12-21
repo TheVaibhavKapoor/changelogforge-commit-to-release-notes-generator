@@ -14,7 +14,7 @@ from pathlib import Path
 from . import __version__
 from .changelog import ChangelogError, insert_release, set_unreleased
 from .config import Config, ConfigError, load_config, repo_url_problem
-from .gitread import GitError, is_tag, previous_tag, read_history
+from .gitread import GitError, previous_tag, read_history, tag_name
 from .render import render_json, render_markdown, render_release_body
 
 EXAMPLES = """\
@@ -212,11 +212,15 @@ def _generate(args: argparse.Namespace) -> int:
 
     version = None
     if changelog_path is not None and not args.unreleased:
-        version = args.release_version if args.release_version is not None else args.to_ref
+        tag = tag_name(args.repo, args.to_ref)
+        if args.release_version is not None:
+            version = args.release_version
+        else:
+            version = tag or args.to_ref
         if (
             args.release_version is None
+            and tag is None
             and _looks_like_commit_id(version)
-            and not is_tag(args.repo, version)
         ):
             print(
                 "changelogforge: --to is a commit id or HEAD, so the release "

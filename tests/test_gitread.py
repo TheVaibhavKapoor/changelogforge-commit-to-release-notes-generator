@@ -7,6 +7,7 @@ from changelogforge.gitread import (
     previous_tag,
     read_history,
     rev_parse,
+    tag_name,
 )
 from tests.conftest import commit, run_git
 
@@ -170,3 +171,22 @@ def test_is_tag_false_for_a_branch_or_commit_id(release_repo):
     assert is_tag(release_repo, "HEAD") is False
     assert is_tag(release_repo, sha) is False
     assert is_tag(release_repo, "no-such-tag") is False
+
+
+def test_tag_name_accepts_the_bare_and_full_ref_spellings(release_repo):
+    assert tag_name(release_repo, "v1.1.0") == "v1.1.0"
+    assert tag_name(release_repo, "refs/tags/v1.1.0") == "v1.1.0"
+
+
+def test_tag_name_accepts_an_annotated_tag(release_repo):
+    commit(release_repo, "feat: annotated")
+    run_git(release_repo, "tag", "-a", "v2.0.0", "-m", "release two")
+    assert tag_name(release_repo, "refs/tags/v2.0.0") == "v2.0.0"
+
+
+def test_tag_name_is_none_for_non_tags_and_non_exact_refs(release_repo):
+    assert tag_name(release_repo, "HEAD") is None
+    assert tag_name(release_repo, "refs/heads/main") is None
+    assert tag_name(release_repo, "refs/tags/v1.1.0^{}") is None
+    assert tag_name(release_repo, "refs/tags/") is None
+    assert tag_name(release_repo, "v9.9.9") is None
