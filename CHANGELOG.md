@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- `generate --to refs/tags/v1.1.0 --changelog` wrote the full ref spelling as
+  the release version (`## [refs/tags/v1.1.0]`); the bare tag name `v1.1.0`
+  is used now, and a hex-named tag is still accepted in that spelling
+  without `--release-version`.
 - Flags passed an explicit empty value (`--release-version ""`,
   `--date ""`, `--repo-url ""`, `--from ""`) were treated as if omitted and
   silently fell back to `--to`, today's date, the config URL or the newest

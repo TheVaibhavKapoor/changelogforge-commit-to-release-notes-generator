@@ -66,7 +66,7 @@ The output above is a real run of the command on a test repository.
 | `--include-merges` | include merge commits (skipped by default) |
 | `--config FILE` | use this config file instead of `.changelogforge.toml` in the repository root |
 | `--changelog FILE` | insert the release into this existing `CHANGELOG.md`; cannot be combined with `--output` or `--json` |
-| `--release-version VERSION` | heading version for `--changelog` (default: the `--to` ref); a `[...]`-wrapped value is unwrapped, one line only |
+| `--release-version VERSION` | heading version for `--changelog` (default: the `--to` tag name, bare for `refs/tags/NAME`, else the `--to` ref); a `[...]`-wrapped value is unwrapped, one line only |
 | `--date YYYY-MM-DD` | release date for the `--changelog` heading (default: today, UTC) |
 | `--dry-run` | with `--changelog`: print exactly the bytes a write would store — leading BOM and line endings included — and write nothing |
 | `--unreleased` | with `--changelog`: rewrite the `[Unreleased]` section from the newest tag to `--to` instead of adding a release |
@@ -283,7 +283,8 @@ All notable changes.
 - `--date` pins the heading date instead of using today, and
   `--release-version` pins the heading itself (needed when `--to` is `HEAD` or
   a hex commit id of 4 or more characters that is not a tag; the ref name is
-  used otherwise, including a tag whose name is hex digits). A value already
+  used otherwise, including a tag whose name is hex digits; a tag named in
+  full as `refs/tags/v1.1.0` uses the bare tag name `v1.1.0`). A value already
   wrapped in brackets is unwrapped, so `--release-version "[v1.1.0]"` writes
   `## [v1.1.0]` rather than `## [[v1.1.0]]`. The version must be one line: a
   newline, a stray

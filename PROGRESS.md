@@ -1,4 +1,4 @@
-# PROGRESS — changelogforge builder shift, 2026-12-20
+# PROGRESS — changelogforge builder shift, 2026-12-21
 
 Branch: `feat/changelog-file-maintenance` (PR #2, open, not merged).
 PRs open: #1 and #2 — two waiting, under the 3-PR cap. Nothing merged; the
@@ -6,32 +6,45 @@ daily reviewer merges.
 
 ## Done this shift
 
-Phase 21 on PR #2: flags given an empty value are errors, not omissions.
+Phase 22 on PR #2: `--to refs/tags/NAME` writes the bare tag name.
 
-The bug: `--release-version ""`, `--date ""`, `--repo-url ""` and
-`--from ""` were tested for truthiness, so an explicitly supplied empty
-value was treated as if the flag were absent. The tool silently fell back to
-`--to`, today's date, the config `repo_url` or the newest tag and exited 0.
+The bug: `generate --from v1.0.0 --to refs/tags/v1.1.0 --changelog CH.md`
+wrote `## [refs/tags/v1.1.0] - DATE` at exit 0, because `is_tag()` only
+checked `refs/tags/<given>` and did not recognise the full ref spelling.
+A hex-named tag `abcdef0` given as `refs/tags/abcdef0` was wrongly refused
+for `--release-version` for the same reason.
 
 Now:
 
-- `changelogforge/cli.py` — the `--unreleased` / `--changelog` option checks
-  and the `--date` parser use `is not None`; `--from ""` goes to git (which
-  refuses it) and `--release-version ""` goes to the heading validator.
-- `changelogforge/config.py` — `repo_url_problem("")` reports an empty URL.
-- `tests/test_cli.py` — 6 cases written first (all red: each exited 0).
+- `changelogforge/gitread.py` — new `tag_name(repo, ref)` returns the tag
+  name for `v1.0` and `refs/tags/v1.0`, or None; it uses
+  `git show-ref --verify --quiet` so rev syntax like `v1.0^{}` is not a tag.
+  `is_tag()` is now `tag_name(...) is not None`.
+- `changelogforge/cli.py` — the changelog heading version defaults to that
+  bare tag name; `--release-version` is required only for a commit-id-looking
+  ref that is not a tag (unchanged otherwise, e.g. `--to main` still writes
+  `## [main]`).
+- Tests first: 3 in `tests/test_gitread.py` and 3 in `tests/test_cli.py`
+  (bare/full spelling, annotated tag, non-tags and `v1.0^{}`/empty/None;
+  CLI full `refs/tags/v1.1.0` heading, hex tag full spelling, missing tag
+  exits 2 with the file untouched). One planned guard test for
+  `refs/heads/...` was dropped because that behavior never existed
+  (`--to main` already exited 0) and the missing-tag guard replaced it.
+- `README.md`, `CHANGELOG.md`, `docs/PLAN.md` (Phase 22) updated.
 
-Verification:
-
-- `python3 -m pytest -o addopts="" -q` → 244 passed (238 before).
-- Packed wheel in a fresh venv: `--help` 0; `--release-version ""` 2;
-  `--date ""` 2; `--repo-url ""` 2; `--from ""` 2 for `generate` and
-  `check`; `--to ""` 2; valid `--dry-run` and `--json` 0.
+Checks:
+- `python3 -m py_compile changelogforge/cli.py changelogforge/gitread.py`
+  passed.
+- `python3 -m pytest -o addopts="" -q` → 250 passed (244 before), exit 0.
+- End-to-end in `/tmp/e2e22`: `generate --from v1.0.0 --to refs/tags/v1.1.0
+  --changelog CH.md` wrote `## [v1.1.0] - 2026-12-21` at exit 0;
+  `--to refs/tags/v9.9.9` exited 2 with
+  `changelogforge: cannot resolve git ref 'refs/tags/v9.9.9': fatal: Needed a single revision`.
 
 ## Next
 
-- Review findings on PR #2, or the next tag/ref edge from the plan (e.g.
-  annotated tag objects, `--from` equal to a branch name).
+- Review findings on PR #2, or the next plan item (e.g. other full-ref
+  spellings such as `--to refs/heads/main` writing `## [main]`).
 
 ## Needs you
 

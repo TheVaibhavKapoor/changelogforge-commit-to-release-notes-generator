@@ -453,3 +453,20 @@ today's date, the config URL or the newest tag, at exit 0.
 
 Acceptance: each empty-value flag exits 2 with a message naming the flag and
 stdout empty; valid flags still exit 0.
+
+## Phase 22: `--to refs/tags/NAME` writes the bare tag name
+
+Goal: `generate --to refs/tags/v1.1.0 --changelog CH.md` wrote
+`## [refs/tags/v1.1.0] - DATE`, because the tag check only looked for
+`refs/tags/<given>` and did not recognise the full ref spelling already used.
+
+- [x] `gitread.tag_name(repo, ref)` returns the tag name for `v1.0` and
+      `refs/tags/v1.0` (using `show-ref --verify`, so `v1.0^{}` is not one),
+      or None; `is_tag` delegates to it.
+- [x] The changelog version label uses that bare tag name, and a hex-named
+      tag given as `refs/tags/abcdef0` no longer asks for `--release-version`.
+- [x] Tests first: 3 in `tests/test_gitread.py` and 3 in `tests/test_cli.py`.
+
+Acceptance: `--from v1.0.0 --to refs/tags/v1.1.0 --changelog CH.md` writes
+`## [v1.1.0] - DATE` at exit 0; a missing `refs/tags/v9.9.9` exits 2 with
+the file untouched.
