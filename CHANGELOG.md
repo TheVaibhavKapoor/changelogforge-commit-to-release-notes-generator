@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- `generate --to refs/heads/main --changelog` (and `heads/main`) wrote
+  `## [refs/heads/main]`, and a peeled tag such as `--to v1.1.0^{}` wrote
+  `## [v1.1.0^{}]`; both now use the bare name `main` or `v1.1.0`, and a
+  hex-named branch given by full ref no longer asks for `--release-version`.
 - `generate --to refs/tags/v1.1.0 --changelog` wrote the full ref spelling as
   the release version (`## [refs/tags/v1.1.0]`); the bare tag name `v1.1.0`
   is used now, and a hex-named tag is still accepted in that spelling

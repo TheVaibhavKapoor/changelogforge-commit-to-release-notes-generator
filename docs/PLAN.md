@@ -470,3 +470,23 @@ Goal: `generate --to refs/tags/v1.1.0 --changelog CH.md` wrote
 Acceptance: `--from v1.0.0 --to refs/tags/v1.1.0 --changelog CH.md` writes
 `## [v1.1.0] - DATE` at exit 0; a missing `refs/tags/v9.9.9` exits 2 with
 the file untouched.
+
+## Phase 23: branch and peeled ref spellings write the bare name
+
+Goal: `--to refs/heads/main --changelog CH.md` wrote
+`## [refs/heads/main] - DATE`, and `--to v1.1.0^{}` (a peeled annotated
+tag) wrote `## [v1.1.0^{}] - DATE`, even though both name a real tag or
+branch.
+
+- [x] `gitread.ref_label(repo, ref)` returns the bare tag or branch name for
+      `v1.0`, `refs/tags/v1.0`, `tags/v1.0`, `refs/heads/main`,
+      `heads/main` and peeled forms (`v1.0^{}`, `v1.0^{commit}`), or None.
+      `tag_name()` keeps its strict behaviour (`v1.0^{}` is not a tag).
+- [x] The changelog version uses that label; `--release-version` is required
+      only when the ref is neither a tag nor a branch and looks like a commit
+      id, so `--to refs/heads/abcdef0` writes `## [abcdef0]`.
+- [x] Tests first: 3 in `tests/test_gitread.py` and 4 in `tests/test_cli.py`.
+
+Acceptance: `--to refs/heads/main --changelog CH.md` writes
+`## [main] - DATE` and `--to v1.2.0^{}` writes `## [v1.2.0] - DATE` at exit
+0; a missing `refs/heads/nope` exits 2 with the file untouched.
