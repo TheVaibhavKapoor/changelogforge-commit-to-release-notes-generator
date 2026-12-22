@@ -88,14 +88,18 @@ def rev_parse(repo: Path, ref: str) -> str:
         raise GitError(f"cannot resolve git ref '{ref}': {exc}") from exc
 
 
+def _ref_exists(repo: Path, full_ref: str) -> bool:
+    try:
+        _git(Path(repo), ["show-ref", "--verify", "--quiet", full_ref], timeout=10.0)
+    except GitError:
+        return False
+    return True
+
+
 def tag_name(repo: Path, ref: str) -> str | None:
     """Return the tag name ``ref`` spells (``v1.0`` or ``refs/tags/v1.0``), else None."""
     name = ref[len("refs/tags/"):] if ref.startswith("refs/tags/") else ref
-    if not name:
-        return None
-    try:
-        _git(Path(repo), ["show-ref", "--verify", "--quiet", f"refs/tags/{name}"], timeout=10.0)
-    except GitError:
+    if not name or not _ref_exists(repo, f"refs/tags/{name}"):
         return None
     return name
 
@@ -103,6 +107,38 @@ def tag_name(repo: Path, ref: str) -> str | None:
 def is_tag(repo: Path, ref: str) -> bool:
     """True when ``ref`` names a tag in ``repo``."""
     return tag_name(repo, ref) is not None
+
+
+_PEEL = re.compile(r"(?:\^\{\w*\})+$")
+
+
+def ref_label(repo: Path, ref: str) -> str | None:
+    """Return the bare tag or branch name ``ref`` spells, else None.
+
+    Accepts a bare name, the full ``refs/tags/NAME`` and ``refs/heads/NAME``
+    spellings, the short ``tags/NAME`` and ``heads/NAME`` forms git also
+    resolves, and a peeled ref such as ``v1.0^{}`` or ``v1.0^{commit}``.
+    A bare name that is both a tag and a branch counts as the tag, matching
+    how ``git rev-parse`` picks the ref.
+    """
+    peeled = _PEEL.sub("", ref)
+    for prefix, namespace in (
+        ("refs/tags/", "refs/tags/"),
+        ("tags/", "refs/tags/"),
+        ("refs/heads/", "refs/heads/"),
+        ("heads/", "refs/heads/"),
+    ):
+        if peeled.startswith(prefix):
+            name = peeled[len(prefix):]
+            if not name or not _ref_exists(repo, f"{namespace}{name}"):
+                return None
+            return name
+    tag = tag_name(repo, peeled)
+    if tag is not None:
+        return tag
+    if peeled and _ref_exists(repo, f"refs/heads/{peeled}"):
+        return peeled
+    return None
 
 
 def _describe(repo: Path, ref: str) -> str | None:

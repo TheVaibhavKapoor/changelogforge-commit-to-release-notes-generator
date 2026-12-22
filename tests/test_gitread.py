@@ -6,6 +6,7 @@ from changelogforge.gitread import (
     is_tag,
     previous_tag,
     read_history,
+    ref_label,
     rev_parse,
     tag_name,
 )
@@ -190,3 +191,34 @@ def test_tag_name_is_none_for_non_tags_and_non_exact_refs(release_repo):
     assert tag_name(release_repo, "refs/tags/v1.1.0^{}") is None
     assert tag_name(release_repo, "refs/tags/") is None
     assert tag_name(release_repo, "v9.9.9") is None
+
+
+def test_ref_label_reads_the_tag_spellings_and_peeled_forms(release_repo):
+    commit(release_repo, "feat: annotated")
+    run_git(release_repo, "tag", "-a", "v2.0.0", "-m", "release two")
+    for ref in (
+        "v2.0.0",
+        "refs/tags/v2.0.0",
+        "tags/v2.0.0",
+        "v2.0.0^{}",
+        "v2.0.0^{commit}",
+        "refs/tags/v2.0.0^{}",
+    ):
+        assert ref_label(release_repo, ref) == "v2.0.0", ref
+
+
+def test_ref_label_reads_the_branch_spellings(release_repo):
+    for ref in ("main", "refs/heads/main", "heads/main", "main^{}"):
+        assert ref_label(release_repo, ref) == "main", ref
+    run_git(release_repo, "branch", "release/1.2.0")
+    assert ref_label(release_repo, "refs/heads/release/1.2.0") == "release/1.2.0"
+
+
+def test_ref_label_is_none_for_other_refs_and_missing_names(release_repo):
+    assert ref_label(release_repo, "HEAD") is None
+    assert ref_label(release_repo, "refs/heads/nope") is None
+    assert ref_label(release_repo, "heads/nope") is None
+    assert ref_label(release_repo, "refs/tags/v9.9.9") is None
+    assert ref_label(release_repo, "tags/v9.9.9") is None
+    assert ref_label(release_repo, "refs/tags/") is None
+    assert ref_label(release_repo, "") is None

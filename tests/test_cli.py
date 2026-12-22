@@ -1422,3 +1422,103 @@ def test_changelog_with_a_missing_full_refs_tags_to_exits_two(
     assert code == 2
     assert capsys.readouterr().err.strip()
     assert target.read_text(encoding="utf-8") == before
+
+
+def test_changelog_with_a_full_refs_heads_to_uses_the_bare_branch_name(
+    release_repo, tmp_path, capsys
+):
+    target = changelog_file(tmp_path)
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "refs/heads/main",
+            "--changelog",
+            str(target),
+            "--date",
+            "2026-02-03",
+        ]
+    )
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert "## [main] - 2026-02-03" in text
+    assert "refs/heads/" not in text
+
+
+def test_changelog_with_a_peeled_tag_to_uses_the_bare_tag_name(
+    release_repo, tmp_path, capsys
+):
+    target = changelog_file(tmp_path)
+    commit(release_repo, "feat: annotated")
+    run_git(release_repo, "tag", "-a", "v1.2.0", "-m", "release one two")
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.1.0",
+            "--to",
+            "v1.2.0^{}",
+            "--changelog",
+            str(target),
+            "--date",
+            "2026-02-03",
+        ]
+    )
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert "## [v1.2.0] - 2026-02-03" in text
+    assert "^{}" not in text
+
+
+def test_changelog_with_a_full_refs_heads_hex_branch_does_not_need_release_version(
+    release_repo, tmp_path, capsys
+):
+    target = changelog_file(tmp_path)
+    run_git(release_repo, "branch", "abcdef0", "HEAD")
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "refs/heads/abcdef0",
+            "--changelog",
+            str(target),
+            "--date",
+            "2026-02-03",
+        ]
+    )
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert "## [abcdef0] - 2026-02-03" in text
+
+
+def test_changelog_with_a_missing_full_refs_heads_to_exits_two(
+    release_repo, tmp_path, capsys
+):
+    target = changelog_file(tmp_path)
+    before = target.read_text(encoding="utf-8")
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "refs/heads/nope",
+            "--changelog",
+            str(target),
+        ]
+    )
+    assert code == 2
+    assert capsys.readouterr().err.strip()
+    assert target.read_text(encoding="utf-8") == before

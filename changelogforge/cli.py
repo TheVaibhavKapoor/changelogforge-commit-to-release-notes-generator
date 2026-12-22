@@ -14,7 +14,7 @@ from pathlib import Path
 from . import __version__
 from .changelog import ChangelogError, insert_release, set_unreleased
 from .config import Config, ConfigError, load_config, repo_url_problem
-from .gitread import GitError, previous_tag, read_history, tag_name
+from .gitread import GitError, previous_tag, read_history, ref_label
 from .render import render_json, render_markdown, render_release_body
 
 EXAMPLES = """\
@@ -212,14 +212,14 @@ def _generate(args: argparse.Namespace) -> int:
 
     version = None
     if changelog_path is not None and not args.unreleased:
-        tag = tag_name(args.repo, args.to_ref)
+        label = ref_label(args.repo, args.to_ref)
         if args.release_version is not None:
             version = args.release_version
         else:
-            version = tag or args.to_ref
+            version = label or args.to_ref
         if (
             args.release_version is None
-            and tag is None
+            and label is None
             and _looks_like_commit_id(version)
         ):
             print(
