@@ -222,3 +222,35 @@ def test_ref_label_is_none_for_other_refs_and_missing_names(release_repo):
     assert ref_label(release_repo, "tags/v9.9.9") is None
     assert ref_label(release_repo, "refs/tags/") is None
     assert ref_label(release_repo, "") is None
+
+
+def test_ref_label_reads_remote_tracking_spellings(release_repo):
+    tip = rev_parse(release_repo, "HEAD")
+    run_git(release_repo, "update-ref", "refs/remotes/origin/main", tip)
+    run_git(
+        release_repo, "update-ref", "refs/remotes/upstream/release/2.0", tip
+    )
+    for ref in (
+        "origin/main",
+        "refs/remotes/origin/main",
+        "remotes/origin/main",
+        "origin/main^{}",
+        "refs/remotes/origin/main^{commit}",
+    ):
+        assert ref_label(release_repo, ref) == "main", ref
+    assert ref_label(release_repo, "upstream/release/2.0") == "release/2.0"
+    assert ref_label(release_repo, "refs/remotes/upstream/release/2.0") == "release/2.0"
+
+
+def test_ref_label_is_none_for_missing_and_non_commit_remote_refs(release_repo):
+    tip = rev_parse(release_repo, "HEAD")
+    run_git(release_repo, "update-ref", "refs/remotes/origin/main", tip)
+    run_git(
+        release_repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"
+    )
+    assert ref_label(release_repo, "origin/nope") is None
+    assert ref_label(release_repo, "refs/remotes/origin/nope") is None
+    assert ref_label(release_repo, "remotes/origin/nope") is None
+    assert ref_label(release_repo, "refs/remotes/origin/HEAD") is None
+    assert ref_label(release_repo, "origin/HEAD") is None
+    assert ref_label(release_repo, "refs/remotes/") is None

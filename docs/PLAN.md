@@ -490,3 +490,24 @@ branch.
 Acceptance: `--to refs/heads/main --changelog CH.md` writes
 `## [main] - DATE` and `--to v1.2.0^{}` writes `## [v1.2.0] - DATE` at exit
 0; a missing `refs/heads/nope` exits 2 with the file untouched.
+
+## Phase 24: remote-tracking ref spellings write the bare branch name
+
+Goal: `--to origin/main --changelog CH.md` (and `refs/remotes/origin/main`,
+`remotes/origin/main`) wrote `## [origin/main] - DATE`, and a remote branch
+with a slash wrote `## [origin/release/2.0] - DATE`, even though both name a
+real remote-tracking branch.
+
+- [x] `gitread.ref_label(repo, ref)` resolves remote-tracking spellings
+      (`origin/main`, `refs/remotes/origin/main`, `remotes/origin/main` and
+      peeled forms) to the branch part after the remote name (`main`,
+      `release/2.0`), and returns None for a remote `HEAD` or missing ref.
+      A local branch or tag of the same bare name still wins, as in
+      `git rev-parse`.
+- [x] The changelog heading version uses that label.
+- [x] Tests first: 2 in `tests/test_gitread.py` and 2 in `tests/test_cli.py`.
+
+Acceptance: `--to origin/main --changelog CH.md` writes `## [main] - DATE`
+and `--to refs/remotes/origin/release/2.0` writes `## [release/2.0] - DATE`
+at exit 0; a missing `refs/remotes/origin/nope` exits 2 with the file
+untouched.

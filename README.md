@@ -66,7 +66,7 @@ The output above is a real run of the command on a test repository.
 | `--include-merges` | include merge commits (skipped by default) |
 | `--config FILE` | use this config file instead of `.changelogforge.toml` in the repository root |
 | `--changelog FILE` | insert the release into this existing `CHANGELOG.md`; cannot be combined with `--output` or `--json` |
-| `--release-version VERSION` | heading version for `--changelog` (default: the bare `--to` tag or branch name for `v1.0`, `refs/tags/v1.0`, `refs/heads/main`, `heads/main` and a peeled tag such as `v1.0^{}`, else the `--to` ref); a `[...]`-wrapped value is unwrapped, one line only |
+| `--release-version VERSION` | heading version for `--changelog` (default: the bare `--to` tag or branch name for `v1.0`, `refs/tags/v1.0`, `refs/heads/main`, `heads/main`, a remote-tracking ref such as `origin/main` or `refs/remotes/origin/main` (the branch part), and a peeled tag such as `v1.0^{}`, else the `--to` ref); a `[...]`-wrapped value is unwrapped, one line only |
 | `--date YYYY-MM-DD` | release date for the `--changelog` heading (default: today, UTC) |
 | `--dry-run` | with `--changelog`: print exactly the bytes a write would store — leading BOM and line endings included — and write nothing |
 | `--unreleased` | with `--changelog`: rewrite the `[Unreleased]` section from the newest tag to `--to` instead of adding a release |
@@ -284,8 +284,10 @@ All notable changes.
   `--release-version` pins the heading itself (needed when `--to` is `HEAD` or
   a hex commit id of 4 or more characters that is not a tag; the ref name is
   used otherwise, including a tag whose name is hex digits; a tag or branch
-  named in full or peeled — `refs/tags/v1.1.0`, `refs/heads/main`,
-  `heads/main`, `v1.1.0^{}` — uses the bare name `v1.1.0` or `main`). A value already
+  named in full, remote-tracking or peeled — `refs/tags/v1.1.0`,
+  `refs/heads/main`, `heads/main`, `origin/main`,
+  `refs/remotes/origin/main`, `v1.1.0^{}` — uses the bare name `v1.1.0`,
+  `main` or `release/2.0`, never the remote prefix). A value already
   wrapped in brackets is unwrapped, so `--release-version "[v1.1.0]"` writes
   `## [v1.1.0]` rather than `## [[v1.1.0]]`. The version must be one line: a
   newline, a stray

@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- `generate --to origin/main --changelog` (and `refs/remotes/origin/main`,
+  `remotes/origin/main`, `origin/release/2.0`) wrote the full remote ref
+  spelling as the heading version; the branch part `main` / `release/2.0`
+  is used now, and a remote `HEAD` is not treated as a branch.
 - `generate --to refs/heads/main --changelog` (and `heads/main`) wrote
   `## [refs/heads/main]`, and a peeled tag such as `--to v1.1.0^{}` wrote
   `## [v1.1.0^{}]`; both now use the bare name `main` or `v1.1.0`, and a

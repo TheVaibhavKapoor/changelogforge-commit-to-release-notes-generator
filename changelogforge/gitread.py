@@ -118,6 +118,9 @@ def ref_label(repo: Path, ref: str) -> str | None:
     Accepts a bare name, the full ``refs/tags/NAME`` and ``refs/heads/NAME``
     spellings, the short ``tags/NAME`` and ``heads/NAME`` forms git also
     resolves, and a peeled ref such as ``v1.0^{}`` or ``v1.0^{commit}``.
+    Remote-tracking refs (``origin/main``, ``refs/remotes/origin/main``,
+    ``remotes/origin/main``) yield the branch part (``main``, or
+    ``release/2.0`` for ``origin/release/2.0``); a remote ``HEAD`` yields None.
     A bare name that is both a tag and a branch counts as the tag, matching
     how ``git rev-parse`` picks the ref.
     """
@@ -138,7 +141,20 @@ def ref_label(repo: Path, ref: str) -> str | None:
         return tag
     if peeled and _ref_exists(repo, f"refs/heads/{peeled}"):
         return peeled
-    return None
+    for prefix in ("refs/remotes/", "remotes/"):
+        if peeled.startswith(prefix):
+            return _remote_branch(repo, peeled[len(prefix):])
+    return _remote_branch(repo, peeled)
+
+
+def _remote_branch(repo: Path, remainder: str) -> str | None:
+    """Return the branch name of a remote-tracking ref ``REMOTE/BRANCH``."""
+    remote, sep, branch = remainder.partition("/")
+    if not sep or not remote or not branch or branch == "HEAD":
+        return None
+    if not _ref_exists(repo, f"refs/remotes/{remote}/{branch}"):
+        return None
+    return branch
 
 
 def _describe(repo: Path, ref: str) -> str | None:

@@ -1522,3 +1522,57 @@ def test_changelog_with_a_missing_full_refs_heads_to_exits_two(
     assert code == 2
     assert capsys.readouterr().err.strip()
     assert target.read_text(encoding="utf-8") == before
+
+
+def test_changelog_with_a_remote_tracking_to_uses_the_bare_branch_name(
+    release_repo, tmp_path, capsys
+):
+    target = changelog_file(tmp_path)
+    tip = run_git(release_repo, "rev-parse", "HEAD").strip()
+    run_git(release_repo, "update-ref", "refs/remotes/origin/main", tip)
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "origin/main",
+            "--changelog",
+            str(target),
+            "--date",
+            "2026-02-03",
+        ]
+    )
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert "## [main] - 2026-02-03" in text
+    assert "origin/" not in text
+
+
+def test_changelog_with_a_full_refs_remotes_to_uses_the_bare_branch_name(
+    release_repo, tmp_path, capsys
+):
+    target = changelog_file(tmp_path)
+    tip = run_git(release_repo, "rev-parse", "HEAD").strip()
+    run_git(release_repo, "update-ref", "refs/remotes/origin/release/2.0", tip)
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "refs/remotes/origin/release/2.0",
+            "--changelog",
+            str(target),
+            "--date",
+            "2026-02-03",
+        ]
+    )
+    text = target.read_text(encoding="utf-8")
+    assert code == 0
+    assert "## [release/2.0] - 2026-02-03" in text
+    assert "refs/remotes/" not in text
