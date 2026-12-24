@@ -1576,3 +1576,21 @@ def test_changelog_with_a_full_refs_remotes_to_uses_the_bare_branch_name(
     assert code == 0
     assert "## [release/2.0] - 2026-02-03" in text
     assert "refs/remotes/" not in text
+
+
+def test_ambiguous_tag_on_the_to_ref_exits_two(release_repo, capsys):
+    run_git(release_repo, "tag", "v1.1", "v1.1.0")
+    code = run(["generate", "--repo", str(release_repo), "--to", "v1.1.0"])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert captured.out == ""
+    assert "v1.1" in captured.err and "v1.1.0" in captured.err
+    assert "--from" in captured.err
+
+
+def test_check_refuses_an_ambiguous_tag_on_the_to_ref(release_repo, capsys):
+    run_git(release_repo, "tag", "v1.1", "v1.1.0")
+    code = run(["check", "--repo", str(release_repo), "--to", "HEAD"])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "v1.1" in captured.err and "--from" in captured.err

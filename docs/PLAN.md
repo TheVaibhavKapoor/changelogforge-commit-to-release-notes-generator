@@ -511,3 +511,20 @@ Acceptance: `--to origin/main --changelog CH.md` writes `## [main] - DATE`
 and `--to refs/remotes/origin/release/2.0` writes `## [release/2.0] - DATE`
 at exit 0; a missing `refs/remotes/origin/nope` exits 2 with the file
 untouched.
+
+## Phase 25: refuse more than one tag on the `--to` ref
+
+Goal: when two tags point at the `--to` commit (for example `v1.1.0` and
+`v1.1.1` on the same commit), `generate --to v1.1.1` silently picked one of
+them and then the tag before it as `--from`, so the notes for `v1.1.1`
+repeated changes already released in `v1.1.0` (exit 0).
+
+- [x] `gitread.previous_tag(repo, to_ref)` stops with a GitError naming the
+      tags when more than one tag points at the commit `--to` resolves to,
+      asking for `--from` explicitly, like the check for the previous tag.
+- [x] `generate` and `check` exit 2 with that message and stdout empty.
+- [x] Tests first: 1 in `tests/test_gitread.py` and 2 in `tests/test_cli.py`.
+
+Acceptance: with `v1.1.0` and `v1.1.1` on the same commit,
+`generate --to v1.1.1` exits 2 naming both tags and `--from`;
+`generate --to v1.1.1 --from v1.0.0` still exits 0.

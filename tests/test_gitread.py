@@ -254,3 +254,13 @@ def test_ref_label_is_none_for_missing_and_non_commit_remote_refs(release_repo):
     assert ref_label(release_repo, "refs/remotes/origin/HEAD") is None
     assert ref_label(release_repo, "origin/HEAD") is None
     assert ref_label(release_repo, "refs/remotes/") is None
+
+
+def test_two_tags_on_the_to_ref_are_ambiguous(release_repo):
+    run_git(release_repo, "tag", "v1.1", "v1.1.0")
+    for ref in ("HEAD", "v1.1.0", "v1.1"):
+        with pytest.raises(GitError) as error:
+            previous_tag(release_repo, ref)
+        message = str(error.value)
+        assert "v1.1" in message and "v1.1.0" in message
+        assert "--from" in message

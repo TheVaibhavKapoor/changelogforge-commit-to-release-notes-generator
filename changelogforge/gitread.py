@@ -179,6 +179,12 @@ def previous_tag(repo: Path, to_ref: str) -> str:
     """
     repo = Path(repo)
     tip = rev_parse(repo, to_ref)
+    tip_tags = _tags_at(repo, tip)
+    if len(tip_tags) > 1:
+        listed = ", ".join(tip_tags)
+        raise GitError(
+            f"more than one tag points at '{to_ref}' ({listed}); pass --from explicitly"
+        )
     tag = _describe(repo, to_ref)
     if tag is None:
         raise GitError(f"no tag is reachable from '{to_ref}'; pass --from explicitly")

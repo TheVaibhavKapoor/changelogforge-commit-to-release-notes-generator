@@ -89,8 +89,9 @@ $ changelogforge generate
 ```
 
 When `--from` is left out it is the newest tag before `--to`. If no tag is
-reachable, or more than one tag points at that release, the run stops with
-exit code 2 and names the tags, so pass `--from` yourself.
+reachable, or more than one tag points at that release or at the `--to` ref
+itself, the run stops with exit code 2 and names the tags, so pass `--from`
+yourself.
 
 ### Settings: `.changelogforge.toml`
 
