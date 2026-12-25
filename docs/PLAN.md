@@ -528,3 +528,18 @@ repeated changes already released in `v1.1.0` (exit 0).
 Acceptance: with `v1.1.0` and `v1.1.1` on the same commit,
 `generate --to v1.1.1` exits 2 naming both tags and `--from`;
 `generate --to v1.1.1 --from v1.0.0` still exits 0.
+
+## Phase 26: refuse explicit empty path flags
+
+Goal: `generate --changelog ""` and `--output ""` were treated as omitted
+and printed the notes to stdout at exit 0; `--config ""` silently skipped
+the config file, and `--repo ""` silently used the current directory.
+
+- [x] `cli._empty_path_problem(args)` refuses an explicitly empty `--repo`,
+      `--config`, `--output` or `--changelog` with exit 2 naming the flag;
+      `generate` and `check` both use it.
+- [x] Tests first: 5 in `tests/test_cli.py` (`--changelog`, `--output`,
+      `--config`, `--repo` on `generate`, `--config` on `check`).
+
+Acceptance: each of the four empty flags exits 2 with the flag named and
+stdout empty; normal runs and `--help` still exit 0.

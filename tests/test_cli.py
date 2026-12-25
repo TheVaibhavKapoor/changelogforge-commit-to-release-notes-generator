@@ -1351,6 +1351,98 @@ def test_empty_from_ref_is_refused(release_repo, capsys):
     assert "changelogforge:" in captured.err
 
 
+def test_empty_changelog_path_is_refused(release_repo, capsys):
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "v1.1.0",
+            "--changelog",
+            "",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--changelog" in captured.err
+    assert "empty" in captured.err
+    assert captured.out == ""
+
+
+def test_empty_output_path_is_refused(release_repo, capsys):
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "v1.1.0",
+            "--output",
+            "",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--output" in captured.err
+    assert "empty" in captured.err
+    assert captured.out == ""
+
+
+def test_empty_config_path_is_refused(release_repo, capsys):
+    code = run(
+        [
+            "generate",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "v1.1.0",
+            "--config",
+            "",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--config" in captured.err
+    assert "empty" in captured.err
+    assert captured.out == ""
+
+
+def test_empty_repo_path_is_refused(release_repo, capsys):
+    code = run(["generate", "--repo", "", "--from", "v1.0.0", "--to", "v1.1.0"])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--repo" in captured.err
+    assert "empty" in captured.err
+    assert captured.out == ""
+
+
+def test_check_refuses_an_empty_config_path(release_repo, capsys):
+    code = run(
+        [
+            "check",
+            "--repo",
+            str(release_repo),
+            "--from",
+            "v1.0.0",
+            "--to",
+            "v1.1.0",
+            "--config",
+            "",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--config" in captured.err
+    assert captured.out == ""
+
+
 def test_changelog_with_a_full_refs_tags_to_uses_the_bare_tag_name(
     release_repo, tmp_path, capsys
 ):

@@ -72,8 +72,9 @@ The output above is a real run of the command on a test repository.
 | `--unreleased` | with `--changelog`: rewrite the `[Unreleased]` section from the newest tag to `--to` instead of adding a release |
 
 A flag given an explicit empty value (`--release-version ""`, `--date ""`,
-`--repo-url ""`, `--from ""`) is an error with exit code 2, not treated as
-if the flag were left out.
+`--repo-url ""`, `--from ""`, `--changelog ""`, `--output ""`, `--config ""`,
+`--repo ""`) is an error with exit code 2, not treated as if the flag were
+left out. `--config ""` and `--repo ""` are refused by `check` too.
 
 `REF` is anything git resolves, so `v1.0.0`, `HEAD`, `main~3` or a SHA all work.
 `--to` defaults to `HEAD`, so `changelogforge generate` writes the notes for

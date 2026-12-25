@@ -153,8 +153,22 @@ def _fail(exc: Exception) -> int:
     return 2
 
 
+def _empty_path_problem(args: argparse.Namespace) -> str | None:
+    """Refuse an explicitly empty path option instead of treating it as omitted."""
+    for flag, dest, expected in (
+        ("--repo", "repo", "a path to a git repository"),
+        ("--config", "config", "a config file path"),
+        ("--output", "output", "an output file path"),
+        ("--changelog", "changelog", "a changelog file path"),
+    ):
+        value = getattr(args, dest, None)
+        if value == "":
+            return f"{flag} needs {expected}, got an empty value"
+    return None
+
+
 def _generate(args: argparse.Namespace) -> int:
-    problem = _release_option_problem(args)
+    problem = _empty_path_problem(args) or _release_option_problem(args)
     if problem:
         print(f"changelogforge: {problem}", file=sys.stderr)
         return 2
@@ -516,6 +530,10 @@ def _write_unreleased(
 
 def _check(args: argparse.Namespace) -> int:
     """Report commits a `generate` run would put under "Other Changes"."""
+    problem = _empty_path_problem(args)
+    if problem:
+        print(f"changelogforge: {problem}", file=sys.stderr)
+        return 2
     try:
         config = _read_config(args)
         from_ref = (

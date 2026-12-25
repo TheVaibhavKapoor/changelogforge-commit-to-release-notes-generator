@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- Path flags passed an explicit empty value (`--changelog ""`, `--output ""`,
+  `--config ""`, `--repo ""`) were treated as if omitted and silently printed
+  to stdout or used the current directory instead, at exit 0. `generate` and
+  `check` now exit 2 naming the flag.
 - When more than one tag pointed at the `--to` ref (for example `v1.1.0` and
   `v1.1.1` on the same commit), the previous release was picked silently, so
   notes for `v1.1.1` repeated everything already released in `v1.1.0`. The
