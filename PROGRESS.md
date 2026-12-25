@@ -1,4 +1,4 @@
-# PROGRESS — changelogforge builder shift, 2026-12-23
+# PROGRESS — changelogforge builder shift, 2026-12-24
 
 Branch: `feat/changelog-file-maintenance` (PR #2, open, not merged).
 PRs open: #1 and #2 — two waiting, under the 3-PR cap. Nothing merged; the
@@ -6,47 +6,60 @@ daily reviewer merges.
 
 ## Done this shift
 
-Phase 24 on PR #2: remote-tracking ref spellings write the bare branch name.
+Phase 25 on PR #2: `--to` refuses when more than one tag points at it.
 
-The bug: `generate --from v1.0.0 --to origin/main --changelog CH.md` wrote
-`## [origin/main] - DATE`, and `--to refs/remotes/origin/release/2.0` wrote
-`## [refs/remotes/origin/release/2.0] - DATE`, at exit 0, even though both
-name a real remote-tracking branch.
+The bug: with `v1.1.0` and `v1.1.1` on the same commit,
+`generate --to v1.1.1` (no `--from`) silently picked one of the two tip tags
+and then the tag before it (`v1.0.0`) as the starting point, so the notes for
+`v1.1.1` repeated every change already released in `v1.1.0`, at exit 0. The
+same happened for `--to HEAD` and for `check`.
 
 Now:
 
-- `changelogforge/gitread.py` — `ref_label(repo, ref)` also resolves
-  `origin/main`, `refs/remotes/origin/main`, `remotes/origin/main` and
-  peeled forms (`origin/main^{}`, `refs/remotes/origin/main^{commit}`) to the
-  branch part after the remote name (`main`, `release/2.0`). New helper
-  `_remote_branch()` checks `refs/remotes/<remote>/<branch>` with
-  `show-ref --verify`; a remote `HEAD`, a missing ref or a bare name with no
-  slash returns None. Tags and local branches still win over a remote ref
-  of the same spelling, as in `git rev-parse`.
-- `changelogforge/cli.py` — unchanged; it already uses `ref_label()` for the
-  changelog heading version.
-- Tests first: 2 in `tests/test_gitread.py` and 2 in `tests/test_cli.py`
-  (remote-tracking spellings, missing and `HEAD` remotes; CLI headings for
-  `origin/main` and `refs/remotes/origin/release/2.0`). The gitread test was
-  red before the change (`ref_label(..., "origin/main")` returned None).
-- `README.md`, `CHANGELOG.md`, `docs/PLAN.md` (Phase 24) updated.
+- `changelogforge/gitread.py` — `previous_tag(repo, to_ref)` lists the tags
+  at the commit `to_ref` resolves to; when there is more than one it raises
+  `GitError("more than one tag points at '<to_ref>' (a, b); pass --from
+  explicitly")`, before looking for the tag to use. The existing check for
+  more than one tag at the *previous* release is unchanged.
+- Tests first: `tests/test_gitread.py::test_two_tags_on_the_to_ref_are_ambiguous`
+  and `tests/test_cli.py::test_ambiguous_tag_on_the_to_ref_exits_two`,
+  `test_check_refuses_an_ambiguous_tag_on_the_to_ref`. All three failed
+  before the fix (exit 0 / exit 1 instead of exit 2, no GitError raised).
+- `README.md` — the `--from` default paragraph names tags on the `--to` ref.
+- `CHANGELOG.md` — entry under Unreleased / Fixed.
+- `docs/PLAN.md` — Phase 25 recorded.
+- Commits: `4ced6bc` (code, tests, docs) and the commit adding this file.
+
+## Checks (run on the final code, 2026-12-24)
+
+- `python3 -m pytest -o addopts="" -q` in `/tmp/cfn`: 264 passed (261 before),
+  exit 0.
+- End-to-end in a fresh temp repo with `v1.1.0` and `v1.1.1` on the same
+  commit: `generate --to v1.1.1` exited 2, stderr
+  `changelogforge: more than one tag points at 'v1.1.1' (v1.1.0, v1.1.1); pass --from explicitly`,
+  stdout empty; `generate --to v1.1.1 --from v1.0.0` exited 0 with the
+  Features bullet.
+- GitHub check runs on `4ced6bc`: `test (3.10)`, `test (3.12)`, `test (3.13)`
+  all `completed success`.
+- Workspace copies of the changed files synced with the branch.
 
 ## In progress
 
-Nothing.
+None.
 
 ## Next
 
-- Review findings on PR #2, or remote-tracking refs given with a peeled
-  `refs/remotes/...^{commit}` (already covered) — next candidates: `--to`
-  with an ambiguous short ref, or docs polish.
+- Wait for the daily reviewer's merge of PR #1, then PR #2 (builder never
+  merges).
+- Possible next small fix: an ambiguous bare name that is both a tag and a
+  branch (git `rev-parse` warns and picks the tag while `git log a..b` may
+  fail with a different message) — check first before building.
 
 ## Decisions
 
-- Remote-tracking heading version is the branch part (`origin/release/2.0`
-  → `release/2.0`), consistent with `refs/heads/release/2.0` → `release/2.0`.
-- A remote `HEAD` (`refs/remotes/origin/HEAD`) is not a branch name and
-  yields None.
+- Refusing on ambiguous tags at `--to` mirrors the existing refusal on
+  ambiguous tags at the previous release; passing `--from` resolves both.
+- The date used for the shift is 2026-12-24 UTC.
 
 ## Needs you
 
