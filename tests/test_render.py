@@ -1,5 +1,7 @@
+import pytest
+
 from changelogforge.commits import parse_commit
-from changelogforge.render import render_json, render_markdown
+from changelogforge.render import render_json, render_markdown, render_release_body
 
 
 def make(subject, body="", sha="a" * 40, short_sha="aaaaaaa"):
@@ -106,3 +108,82 @@ def test_footer_text_becomes_breaking_change_detail():
     )
     entry = payload["sections"][0]["entries"][0]
     assert entry["breaking_note"] == "callers must pass a path"
+
+
+def test_release_body_can_nest_its_sections_one_level_deeper():
+    body = render_release_body([make("feat: add flag")], heading_level=3)
+    assert body.startswith("### Features\n")
+
+
+# A `)` inside the base URL ends the markdown link destination there: the rest
+# of the URL and the closing paren land in the changelog as text, at exit 0. The
+# other characters pin the same rule for angle brackets, brackets and backslash,
+# which are not legal in a bare destination.
+UNSAFE_URL_CHARACTERS = ["(", ")", "[", "]", "<", ">", "\\"]
+
+ENCODED = {
+    "(": "%28",
+    ")": "%29",
+    "[": "%5B",
+    "]": "%5D",
+    "<": "%3C",
+    ">": "%3E",
+    "\\": "%5C",
+}
+
+
+@pytest.mark.parametrize("character", UNSAFE_URL_CHARACTERS)
+def test_an_unsafe_repo_url_character_is_percent_encoded(character):
+    text = render_markdown(
+        [make("fix: stop crash", short_sha="c222222")],
+        from_ref="a",
+        to_ref="b",
+        repo_url=f"https://example.com/acme{character}app",
+    )
+    expected = f"[c222222](https://example.com/acme{ENCODED[character]}app/commit/{'a' * 40})"
+    assert expected in text
+
+
+def test_a_repo_url_with_a_balanced_paren_pair_is_encoded_too():
+    text = render_markdown(
+        [make("fix: stop crash", short_sha="c222222")],
+        from_ref="a",
+        to_ref="b",
+        repo_url="https://example.com/rg(a)",
+    )
+    assert f"[c222222](https://example.com/rg%28a%29/commit/{'a' * 40})" in text
+
+
+def test_a_closing_paren_in_the_repo_url_does_not_cut_the_link_short():
+    text = render_markdown(
+        [make("fix: stop crash", short_sha="c222222")],
+        from_ref="a",
+        to_ref="b",
+        repo_url="https://example.com/acme)app",
+    )
+    line = next(one for one in text.splitlines() if "c222222" in one)
+    assert line == (
+        f"- stop crash ([c222222](https://example.com/acme%29app/commit/{'a' * 40}))"
+    )
+
+
+def test_an_already_encoded_repo_url_is_not_encoded_twice():
+    text = render_markdown(
+        [make("fix: stop crash", short_sha="c222222")],
+        from_ref="a",
+        to_ref="b",
+        repo_url="https://example.com/acme%28app",
+    )
+    assert "[c222222](https://example.com/acme%28app/commit/" in text
+    assert "%2528" not in text
+
+
+def test_an_invalid_percent_escape_in_the_repo_url_is_left_alone():
+    text = render_markdown(
+        [make("fix: stop crash", short_sha="c222222")],
+        from_ref="a",
+        to_ref="b",
+        repo_url="https://example.com/acme%zz",
+    )
+    assert "[c222222](https://example.com/acme%zz/commit/" in text
+    assert "%25zz" not in text

@@ -93,3 +93,58 @@ def test_empty_subject_is_rejected():
 def test_scope_with_slash_and_dash_is_preserved():
     commit = make("fix(parser/v2-preview): handle crlf")
     assert commit.scope == "parser/v2-preview"
+
+
+def test_breaking_change_note_keeps_continuation_lines():
+    commit = make(
+        "feat!: replace the config format",
+        "BREAKING CHANGE: the `ignore` key moved under `[notes]`.\n"
+        "Existing files keep working until the next major release.",
+    )
+    assert commit.breaking_note == (
+        "the `ignore` key moved under `[notes]`. "
+        "Existing files keep working until the next major release."
+    )
+
+
+def test_breaking_change_note_stops_at_the_next_footer():
+    commit = make(
+        "feat!: drop the shim",
+        "BREAKING CHANGE: the shim module is gone.\n"
+        "Import the real module instead.\n"
+        "Refs: #12",
+    )
+    assert commit.breaking_note == "the shim module is gone. Import the real module instead."
+
+
+def test_breaking_change_note_stops_at_a_blank_line():
+    commit = make(
+        "feat!: rename the flag",
+        "BREAKING CHANGE: --old is now --new.\n\n"
+        "A later paragraph is release prose, not part of the note.",
+    )
+    assert commit.breaking_note == "--old is now --new."
+
+
+def test_footer_only_message_is_breaking():
+    # A commit whose entire message is the footer, with no blank line and no
+    # body, is still an explicit breaking marker: the note becomes the entry.
+    commit = make("BREAKING CHANGE: drop the --legacy flag")
+    assert commit.breaking is True
+    assert commit.description == "drop the --legacy flag"
+    assert commit.breaking_note is None
+    assert commit.type is None
+
+
+def test_footer_only_message_hyphen_form_is_breaking():
+    commit = make("BREAKING-CHANGE: the shim module is gone")
+    assert commit.breaking is True
+    assert commit.description == "the shim module is gone"
+
+
+def test_conventional_subject_that_merely_mentions_the_footer_stays_non_breaking():
+    # `type:` wins the subject, so this is a normal feat whose description
+    # happens to contain the words.
+    commit = make("feat: note BREAKING CHANGE: details in the readme")
+    assert commit.breaking is False
+    assert commit.description == "note BREAKING CHANGE: details in the readme"
